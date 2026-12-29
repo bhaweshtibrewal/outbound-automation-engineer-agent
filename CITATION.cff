@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "Outbound Automation Engineer Agent"
+abstract: "Outbound Automation Engineer Agent is a free, open-source AI agent skill. It designs and runs a safe cold outbound engine."
+authors:
+  - given-names: "Bhawesh"
+    family-names: "Tibrewal"
+repository-code: "https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent"
+url: "https://github.com/bhaweshtibrewal/xtarvrse-skills"
+license: Apache-2.0
+version: "0.1.0"
+date-released: 2026-12-30
+keywords:
+  - "AI cold email automation engineer"
+  - "AI outbound email automation engineer"
+  - "cold email send engine"
+  - "send caps and windows"
+  - "test mode outreach"
+  - "reply handling"
+  - "outbound sequence"
+  - "deliverability guard"
+  - "AI agent skill"
+  - "Agent Skills format"
+  - "Claude skill"
+  - "Claude Code skill"
+  - "ChatGPT skill"
+  - "Gemini skill"
+  - "Codex skill"
+  - "AGENTS.md"
