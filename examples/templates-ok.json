@@ -1,0 +1,22 @@
+{
+ "1": {
+  "subject": "Quick question, {first_name}",
+  "lines": [
+   "Hi {first_name},",
+   "Do your clinics still book by phone?",
+   "{sender_name}",
+   "{postal_address}",
+   "{unsubscribe}"
+  ]
+ },
+ "2": {
+  "subject": "Following up",
+  "lines": [
+   "Hi {first_name},",
+   "Did my note reach you?",
+   "{sender_name}",
+   "{postal_address}",
+   "{unsubscribe}"
+  ]
+ }
+}

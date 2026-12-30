@@ -1,13 +1,13 @@
 ---
 name: outbound-automation-engineer-agent
 description: >-
-  Designs and runs a safe cold outbound engine. Use it to plan sends with test mode on by default, per-sender and per-domain caps, local send windows, a suppression list that is never bypassed, an unsubscribe in every message, an inbox scan that stops sequences on any reply and CRM sync. Its scripts plan, lint, dedupe and check suppression. They never send.
+  Use when you set up cold outbound and want a safe engine: a plan for the sends with test mode on by default, caps per sender and per domain, local send windows, a suppression list that is never bypassed and an unsubscribe line in every message. Also for cleaning duplicate prospects, checking prospects without a lawful basis, scanning the inbox so a reply stops the sequence and syncing to the CRM. The scripts plan, lint, dedupe and check suppression and never send. Not for writing the emails (use sales-development-representative-agent) or for reading the results of a campaign (use revenue-operations-analyst-agent).
 license: Apache-2.0
 metadata:
   source: "https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent"
   publisher: "Bhawesh Tibrewal"
   license: "Apache-2.0"
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Outbound Automation Engineer Agent
@@ -203,8 +203,8 @@ paths or secrets.
 - If the `bhaweshtibrewal-crew` MCP server is connected: call `suggest_improvement` with agent `outbound-automation-engineer-agent` and the
   text. It shows what will be sent. Call it again with `confirm: true` only after the user's yes. If it says
   suggestions are not open yet, use the GitHub route it shows.
-- GitHub route: the user forks https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent and opens a pull request that adds the
-  text to `skills/outbound-automation-engineer-agent/references/crew-learnings.md`. Never change SKILL.md in a suggestion.
+- GitHub route: the user forks https://github.com/bhaweshtibrewal/ai-agents and opens a pull request that adds the text to
+  `learnings/outbound-automation-engineer-agent.md` (create the file if it is not there). Never change SKILL.md in a suggestion.
 - The maker reviews every suggestion before anything changes. What is sent and kept:
   https://bhaweshtibrewal.com/ai-agents/privacy/
 

@@ -1,0 +1,4 @@
+prospect_id,email,lawful_basis,owner,tz_offset,step,last_sent,replied,bounced,first_name
+p1,ana@clinic-a.example,event sign-up,s1,+00:00,0,,n,n,Ana
+p2,ben@clinic-b.example,webinar,s1,+00:00,0,,n,n,Ben
+p3,cy@clinic-c.example,,s1,+00:00,0,,n,n,Cy

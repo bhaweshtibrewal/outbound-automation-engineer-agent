@@ -1,0 +1,38 @@
+{
+ "company": "Company A",
+ "postal_address": "",
+ "unsubscribe": "Reply STOP to opt out",
+ "test_inbox": "test-inbox-1",
+ "mode": "test",
+ "senders": [
+  {
+   "id": "s1",
+   "name": "Sam",
+   "address": "sender-1",
+   "daily_cap": 34
+  }
+ ],
+ "per_domain_daily_cap": 4,
+ "batch_size": 50,
+ "window": {
+  "start": "10:30",
+  "end": "16:20",
+  "days": [
+   "mon",
+   "tue",
+   "wed",
+   "thu",
+   "fri"
+  ]
+ },
+ "sequence": [
+  {
+   "step": 1,
+   "gap_days": 0
+  },
+  {
+   "step": 2,
+   "gap_days": 6
+  }
+ ]
+}
