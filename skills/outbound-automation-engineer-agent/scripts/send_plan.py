@@ -15,12 +15,19 @@ an unsubscribe line and a named sender. The suppression list applies in every mo
 
 prospects.csv columns: prospect_id, email, lawful_basis, owner, tz_offset (like +02:00), step, last_sent (date),
 replied (y/n), bounced (y/n), plus any merge fields your templates use.
-suppression.csv column: value (an email or "@domain").
+suppression.csv: a column named value, email, e-mail or address. A plain list with no header line works too. Each entry is an
+email or a domain ("@x.example" and "x.example" mean the same). Files saved by Excel or Notepad (UTF-8 with a mark, UTF-16) are read.
+A suppression list that is empty, has no known column or holds an entry that cannot be read stops the run.
 --now is UTC. Each prospect's window is checked in their own local time.
+
+What it does not see: opt-outs that never reached the list, a second address of the same person (a plus address counts
+as another address) and subdomains ("@x.example" does not cover mail.x.example). It reads replies and bounces only from the columns.
+Exit codes: 0 done, 1 lint errors, 2 nothing could be read, 3 refused.
 """
 import argparse
 import csv
 import datetime as dt
+import io
 import json
 import pathlib
 import re
@@ -31,15 +38,103 @@ LEFTOVER = re.compile(r"\{[^}]*\}|\[[A-Z_ ]+\]|TODO|XXX")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 REQUIRED_TOKENS = ("unsubscribe", "postal_address", "sender_name")
 YES = {"y", "yes", "true", "1"}
+NO = {"", "n", "no", "false", "0", "-"}
+NO_BASIS = NO | {"none", "n/a", "na", "unknown", "?", "tbd"}
+STATE = ("prospect_id", "email", "lawful_basis", "owner", "tz_offset", "step", "last_sent", "replied", "bounced")
+EMAIL = re.compile(r"[^@\s<>,;:\"'()\[\]]+@[\w-]+(?:\.[\w-]+)+")
+DOMAIN = re.compile(r"(?:\*?@|\*\.)?([\w-]+(?:\.[\w-]+)+)")
+ENTRY_COLUMNS = (("value", "email", "e mail", "email address", "e mail address", "domain"), ("address", "name"))
+INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+BROKEN = "_broken"
 
 
 class Refused(Exception):
     pass
 
 
-def read_csv(path):
-    with open(path, newline="", encoding="utf-8") as fh:
-        return [{k.strip(): (v or "").strip() for k, v in r.items()} for r in csv.DictReader(fh)]
+class NothingRead(Exception):
+    pass
+
+
+def read_text(path):
+    """Text of a file saved as UTF-8 (with or without a mark) or UTF-16 with a mark. Anything else is refused."""
+    raw = pathlib.Path(path).read_bytes()
+    try:
+        text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+    except UnicodeDecodeError:
+        text = "\0"
+    if "\0" in text:
+        raise Refused("%s is not UTF-8 text: save it again as CSV UTF-8" % path)
+    return text
+
+
+def read_csv(path, need=()):
+    """Rows as dicts. State columns are found in any case. A row with more cells than the header is marked as broken."""
+    reader = csv.DictReader(io.StringIO(read_text(path), newline=""))
+    names = {}
+    for k in reader.fieldnames or []:
+        low = k.strip().lower()
+        names[k] = low if low in STATE else k.strip()
+    missing = [n for n in need if n not in names.values()]
+    rows = []
+    for r in reader:
+        row = {names[k]: (v or "").strip() for k, v in r.items() if k is not None}
+        if r.get(None):
+            row[BROKEN] = "line %d has more cells than the header" % reader.line_num
+        rows.append(row)
+    if not rows:
+        raise NothingRead("%s has no rows" % path)
+    if missing:
+        raise Refused("%s has no column named %s" % (path, ", ".join(missing)))
+    return rows
+
+
+def entries(cell):
+    """The emails in a cell, or its domain written as "@x.example". Empty when the cell is neither."""
+    text = norm(cell)
+    found = EMAIL.findall(text)
+    if found:
+        return found
+    m = DOMAIN.fullmatch(text)
+    return ["@" + m.group(1)] if m else []
+
+
+def read_suppression(path):
+    """Every entry of the list as {"value": ...}. Refuses a list it cannot read in full: it protects people."""
+    text = read_text(path)
+    first = text.lstrip().split("\n", 1)[0]
+    delim = next((d for d in ",;\t" if d in first), ",")
+    lines = [(i, [c.strip() for c in r]) for i, r in enumerate(csv.reader(io.StringIO(text, newline=""), delimiter=delim), 1)]
+    lines = [(i, r) for i, r in lines if any(r)]
+    if not lines:
+        raise Refused("suppression list %s is empty. If nobody has opted out yet, add one line: @nobody.invalid" % path)
+    cols = None
+    if not any(entries(c) for c in lines[0][1]):
+        head = [re.sub(r"[\s_-]+", " ", norm(c)) for c in lines[0][1]]
+        for group in ENTRY_COLUMNS:
+            cols = cols or [i for i, h in enumerate(head) if h in group]
+        if not cols:
+            raise Refused('suppression list %s has no column named "value" or "email" (found: %s)' % (
+                path, ", ".join(lines[0][1])))
+        lines = lines[1:]
+    out = []
+    for i, r in lines:
+        cells = [r[c] for c in cols if c < len(r) and r[c]] if cols is not None else [c for c in r if "@" in c] or r[:1]
+        for cell in cells or [""]:
+            got = entries(cell)
+            if not got:
+                raise Refused("suppression list %s, row %d: %r is not an email or a domain" % (path, i, cell))
+            out += [{"value": g} for g in got]
+    if not out:
+        raise Refused("suppression list %s has a header and no entries. If nobody has opted out yet, add one line: "
+                      "@nobody.invalid" % path)
+    return out
+
+
+def guard_out(out, *inputs):
+    for p in inputs:
+        if p and pathlib.Path(out).resolve() == pathlib.Path(p).resolve():
+            raise Refused("--out %s is an input file: choose another name" % out)
 
 
 def write_csv(path, rows, keys=None):
@@ -51,7 +146,30 @@ def write_csv(path, rows, keys=None):
 
 
 def norm(email):
-    return email.strip().lower()
+    return email.translate(INVISIBLE).strip().lower()
+
+
+def stops(value):
+    """True for a replied or bounced cell that says anything but no: a date or "booked a call" is a reply too."""
+    return str(value or "").strip().lower() not in NO
+
+
+def has_basis(row):
+    return str(row.get("lawful_basis") or "").strip().lower() not in NO_BASIS
+
+
+def step_of(row):
+    """The step as a whole number, or None when it cannot be read. Blank is 0."""
+    m = re.fullmatch(r"(\d+)(?:\.0+)?", str(row.get("step") or "0").strip())
+    return int(m.group(1)) if m else None
+
+
+def day_of(value):
+    """The date of an ISO date or date and time, or None."""
+    try:
+        return dt.datetime.fromisoformat(str(value or "").strip()).date()
+    except ValueError:
+        return None
 
 
 def domain(email):
@@ -89,6 +207,8 @@ def lint(config, templates):
     seq = config.get("sequence") or []
     if not seq:
         errs.append("config: sequence is empty")
+    elif [str(st.get("step")) for st in seq] != [str(i + 1) for i in range(len(seq))]:
+        errs.append("config: sequence steps must be numbered 1, 2, 3 in order")
     for st in seq:
         if not isinstance(st.get("gap_days"), int) or st["gap_days"] < 0:
             errs.append("sequence step %s: gap_days must be a whole number you set" % st.get("step"))
@@ -107,20 +227,46 @@ def lint(config, templates):
     return errs
 
 
-def dedupe(rows):
+def merge_copies(rows):
+    """One row per address: the one with the most progress, with a reply or bounce noted on any copy and the last date."""
     best = {}
     for r in rows:
         key = norm(r.get("email", ""))
         if not key:
             continue
+        if r.get(BROKEN):
+            raise Refused(r[BROKEN])
+        if step_of(r) is None:
+            raise Refused("step %r of %s is not a whole number" % (r.get("step"), key))
         cur = best.get(key)
-        if cur is None or int(r.get("step") or 0) > int(cur.get("step") or 0):
+        if cur is None:
             best[key] = dict(r, email=key)
-    return list(best.values()), len(rows) - len(best)
+            continue
+        new = dict(r if step_of(r) > step_of(cur) else cur, email=key)
+        for flag in ("replied", "bounced"):
+            said = next((x.get(flag) for x in (cur, r) if stops(x.get(flag))), None)
+            if said:
+                new[flag] = said
+        days = [x["last_sent"] for x in (cur, r) if day_of(x.get("last_sent"))]
+        if days:
+            new["last_sent"] = max(days, key=day_of)
+        best[key] = new
+    return best
+
+
+def dedupe(rows):
+    best = merge_copies(rows)
+    return list(best.values()), sum(1 for r in rows if norm(r.get("email", ""))) - len(best)
 
 
 def supp_set(rows):
-    return {norm(r.get("value", "")) for r in rows if r.get("value")}
+    out = set()
+    for r in rows:
+        got = entries(r.get("value") or "")
+        if not got:
+            raise Refused("suppression entry %r is not an email or a domain" % (r.get("value"),))
+        out.update(got)
+    return out
 
 
 def is_suppressed(email, supp):
@@ -134,7 +280,11 @@ def check_suppression(prospects, supp_rows):
     for p in prospects:
         if is_suppressed(p.get("email", ""), supp):
             hits.append(dict(p, reason="suppressed"))
-        elif not p.get("lawful_basis"):
+        elif p.get(BROKEN):
+            hits.append(dict(p, reason=p[BROKEN]))
+        elif not EMAIL.fullmatch(norm(p.get("email", ""))):
+            hits.append(dict(p, reason="not an email address"))
+        elif not has_basis(p):
             hits.append(dict(p, reason="no lawful basis"))
     return hits
 
@@ -193,38 +343,66 @@ def plan(config, templates, prospects, supp_rows, now_utc, live_flag=False):
     senders = {s["id"]: s for s in config["senders"]}
     steps = {int(s["step"]): s for s in config["sequence"]}
     last_step = max(steps)
-    today = now_utc.date().isoformat()
+    if now_utc.tzinfo:
+        now_utc = now_utc.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    today = now_utc.date()
+    groups = {}
+    for i, p in enumerate(prospects):
+        groups.setdefault(norm(p.get("email", "")), []).append(i)
     sent_by_sender, sent_by_domain = {}, {}
     for p in prospects:  # sends already made today count against the caps
-        if p.get("last_sent") == today:
+        if day_of(p.get("last_sent")) == today:
             sent_by_sender[p.get("owner")] = sent_by_sender.get(p.get("owner"), 0) + 1
-            sent_by_domain[domain(p["email"])] = sent_by_domain.get(domain(p["email"]), 0) + 1
+            dom = domain(p.get("email", ""))
+            sent_by_domain[dom] = sent_by_domain.get(dom, 0) + 1
     rows, skipped = [], []
 
     def skip(p, why):
         skipped.append({"prospect_id": p.get("prospect_id", ""), "email": p.get("email", ""), "reason": why})
 
-    for p in prospects:
+    for i, p in enumerate(prospects):
         email = p.get("email", "")
         if is_suppressed(email, supp):
             skip(p, "suppressed")
             continue
-        if not p.get("lawful_basis"):
+        if p.get(BROKEN):
+            skip(p, p[BROKEN])
+            continue
+        if not EMAIL.fullmatch(norm(email)):
+            skip(p, "not an email address")
+            continue
+        if not has_basis(p):
             skip(p, "no lawful basis")
             continue
-        if p.get("replied", "").lower() in YES:
-            skip(p, "replied: sequence stopped")
+        copies = [prospects[j] for j in groups[norm(email)]]
+        halted = next((f for f in ("replied", "bounced") if any(stops(c.get(f)) for c in copies)), None)
+        if halted:
+            said = next(c[halted] for c in copies if stops(c.get(halted)))
+            skip(p, "%s: sequence stopped%s" % (halted, "" if said.lower() in YES else " (the column says %r)" % said))
             continue
-        if p.get("bounced", "").lower() in YES:
-            skip(p, "bounced: sequence stopped")
+        done = step_of(p)
+        if done is None or any(step_of(c) is None for c in copies):
+            skip(p, "step is not a whole number")
             continue
-        done = int(p.get("step") or 0)
+        if i != max(groups[norm(email)], key=lambda j: (step_of(prospects[j]), -j)):
+            skip(p, "duplicate of another row with the same address")
+            continue
         nxt = done + 1
         if nxt > last_step:
             skip(p, "sequence finished")
             continue
-        if done and p.get("last_sent"):
-            due = dt.date.fromisoformat(p["last_sent"]) + dt.timedelta(days=steps[nxt]["gap_days"])
+        dates = [c["last_sent"] for c in copies if c.get("last_sent")]
+        if any(day_of(d) is None for d in dates):
+            skip(p, "last send date cannot be read (write it as YYYY-MM-DD)")
+            continue
+        if done and not dates:
+            skip(p, "last send date missing")
+            continue
+        if dates and not done:
+            skip(p, "a last send date but step 0: set the step")
+            continue
+        if done:
+            due = max(day_of(d) for d in dates) + dt.timedelta(days=steps[nxt]["gap_days"])
             if now_utc.date() < due:
                 skip(p, "gap not reached")
                 continue
@@ -317,38 +495,61 @@ def main(argv=None):
         ap.add_argument("--" + f)
     ap.add_argument("--live", action="store_true", help="plan for live sending (config mode must also be live)")
     a = ap.parse_args(argv)
-    load = lambda p: json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
+    load = lambda p: json.loads(read_text(p))
+    need = {"lint": ("config", "templates"), "dedupe": ("prospects", "out"),
+            "check-suppression": ("prospects", "suppression", "out")}.get(a.cmd, ("config", "templates", "prospects"))
+    absent = [f for f in need if not getattr(a, f)]
+    if absent:
+        print("%s needs %s" % (a.cmd, ", ".join("--" + f for f in absent)), file=sys.stderr)
+        return 2
     try:
         if a.cmd == "lint":
             errs = lint(load(a.config), load(a.templates))
             print("\n".join(errs) if errs else "lint clean")
             return 1 if errs else 0
         if a.cmd == "dedupe":
-            rows, merged = dedupe(read_csv(a.prospects))
-            write_csv(a.out, rows)
-            print("kept %d, merged %d" % (len(rows), merged))
+            guard_out(a.out, a.prospects)
+            source = read_csv(a.prospects, ("email",))
+            rows, merged = dedupe(source)
+            write_csv(a.out, rows, [k for k in source[0] if k != BROKEN])
+            dropped = len(source) - len(rows) - merged
+            print("kept %d, merged %d%s" % (len(rows), merged, ", dropped %d with no email" % dropped if dropped else ""))
             return 0
         if a.cmd == "check-suppression":
-            hits = check_suppression(read_csv(a.prospects), read_csv(a.suppression))
-            write_csv(a.out, hits)
+            guard_out(a.out, a.prospects, a.suppression)
+            prospects, supp = read_csv(a.prospects, ("email", "lawful_basis")), read_suppression(a.suppression)
+            hits = check_suppression(prospects, supp)
+            write_csv(a.out, hits, [k for k in prospects[0] if k != BROKEN] + ["reason"] if hits else None)
             print("removed %d" % len(hits))
+            print("checked %d prospects against %d suppression entries" % (len(prospects), len(supp)), file=sys.stderr)
             return 0
         if not (a.now and a.out and a.suppression):
-            print("plan needs --now, --out and --suppression (an empty list file is fine)", file=sys.stderr)
+            print("plan needs --now, --out and --suppression", file=sys.stderr)
             return 2
-        rows, skipped = plan(load(a.config), load(a.templates), read_csv(a.prospects), read_csv(a.suppression),
-                             dt.datetime.fromisoformat(a.now), a.live)
+        try:
+            now = dt.datetime.fromisoformat(a.now)
+        except ValueError:
+            raise Refused("--now %s is not a date and time like 2027-01-04T10:45" % a.now)
         out = pathlib.Path(a.out)
+        for name in ("plan.csv", "skipped.csv"):
+            guard_out(out / name, a.prospects, a.suppression)
+        prospects = read_csv(a.prospects, ("email", "lawful_basis", "step", "last_sent", "replied", "bounced"))
+        supp = read_suppression(a.suppression)
+        rows, skipped = plan(load(a.config), load(a.templates), prospects, supp, now, a.live)
         out.mkdir(parents=True, exist_ok=True)
         write_csv(out / "plan.csv", rows, ["prospect_id", "sender", "from", "step", "mode", "to", "intended_to",
                                            "subject", "body"])
         write_csv(out / "skipped.csv", skipped, ["prospect_id", "email", "reason"])
         print("planned %d (%s mode), skipped %d. Nothing was sent." % (
             len(rows), rows[0]["mode"] if rows else ("live" if a.live else "test"), len(skipped)))
+        print("checked %d prospects against %d suppression entries" % (len(prospects), len(supp)), file=sys.stderr)
         return 0
     except Refused as exc:
         print("refused: %s" % exc, file=sys.stderr)
         return 3
+    except (NothingRead, OSError, ValueError, csv.Error) as exc:
+        print("nothing done, a file could not be read: %s" % exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

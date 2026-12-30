@@ -7,7 +7,7 @@ metadata:
   source: "https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent"
   publisher: "Bhawesh Tibrewal"
   license: "Apache-2.0"
-  version: "0.4.0"
+  version: "0.4.1"
 ---
 
 # Outbound Automation Engineer Agent
@@ -116,9 +116,11 @@ Run this before the first task in a project. On every later run, read the files 
    before going further. Lint fails when the postal address, the unsubscribe line, a sender's name or mailbox, a cap or the
    window is missing. It also fails on any template without the unsubscribe and postal tokens.
 2. **Dedupe the store.** Run `scripts/send_plan.py dedupe`. One row per email address, keeping the row with the most
-   progress. Report how many merged.
+   progress. A reply or bounce noted on any copy stays. Report how many merged and how many had no email.
 3. **Suppression check.** Run `scripts/send_plan.py check-suppression`. Every hit is removed from the plan and listed.
-   Rows without a lawful basis are listed apart.
+   Rows without a lawful basis are listed apart. The run stops when the list is empty, has no column named `value`,
+   `email`, `e-mail` or `address` or holds an entry that is not an email or a domain. If nobody has opted out yet, the
+   list holds one line, `@nobody.invalid`.
 4. **Plan the run in test mode.** Run `scripts/send_plan.py plan --now <local time>`. The plan skips anyone
    suppressed, replied, bounced, without a basis, finished with the sequence, inside the step gap or outside their
    local window. It stops each sender at the cap and each recipient domain at the domain cap. In test mode every row
@@ -218,6 +220,8 @@ paths or secrets.
 - `references/worked-example.md`: an invented engine from lint to the first live plan.
 - `scripts/send_plan.py`: `lint`, `dedupe`, `check-suppression` and `plan` (standard library, no network, never
   sends).
+- What the script does not see: opt-outs that never reached the list, a second address of the same person and subdomains
+  (`@x.com` does not cover `mail.x.com`). It knows replies and bounces only from the columns, so scan the inbox first.
 
 Keep this file under 500 lines. Put long detail in `references/` next to it and load it only when a step needs it.
 

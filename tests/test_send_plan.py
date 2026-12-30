@@ -155,3 +155,149 @@ def test_dedupe_keeps_most_progress():
 def test_check_suppression_lists_hits_and_missing_basis():
     hits = sp.check_suppression([pr("a"), pr("b", lawful_basis=""), pr("c")], [{"value": addr("A")}])
     assert [(h["prospect_id"], h["reason"]) for h in hits] == [("a", "suppressed"), ("b", "no lawful basis")]
+
+
+# Mistakes found on 2026-12-31: a list or a row that was not read gave a plan as if all was well.
+import contextlib
+import csv
+import io
+import json
+import tempfile
+
+
+def cli(argv, **files):
+    """Run a command in a fresh folder. files: name=text or bytes. Returns (code, stdout and stderr, folder)."""
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    for name, body in files.items():
+        (tmp / name).write_bytes(body if isinstance(body, bytes) else body.encode("utf-8"))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = sp.main(["--profile", str(tmp / "none.md")] + [str(tmp / x[1:]) if x.startswith("=") else x for x in argv])
+    return code, out.getvalue(), tmp
+
+
+def sheet(*rows):
+    fh = io.StringIO()
+    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+    w.writeheader()
+    w.writerows(rows)
+    return fh.getvalue()
+
+
+def plan_cli(supp, prospects=None):
+    code, said, tmp = cli(["plan", "--config", "=c", "--templates", "=t", "--prospects", "=p", "--suppression", "=s", "--now",
+                           "2027-03-03T12:00", "--out", "=out", "--live"], c=json.dumps(live_config()),
+                          t=json.dumps(TEMPLATES), p=prospects or sheet(pr("a", addr("a", "x.example")), pr("z")), s=supp)
+    rows = list(csv.DictReader(open(tmp / "out/plan.csv", encoding="utf-8"))) if (tmp / "out/plan.csv").exists() else None
+    return code, said, rows
+
+
+def refused(fn, *words):
+    try:
+        fn()
+    except sp.Refused as exc:
+        assert all(w in str(exc) for w in words), exc
+    else:
+        raise AssertionError("expected refusal")
+
+
+def test_suppression_list_is_read_however_it_was_saved():
+    who = addr("A", "X.example")
+    for body in (("﻿value\r\n" + who + "\r\n").encode(), ("value\r\n" + who + "\r\n").encode("utf-16"),
+                 "Email\n%s\n" % who, "e-mail,when\n%s ,2026\n" % who, "ADDRESS\n%s\n" % who, "%s\n" % who,
+                 "2026-01-02,%s\n" % who, "email;reason\n%s;stop\n" % who, "value\nx.example\n", "x.example\n", "value\n" "@x.example\n",
+                 "name\nSam <%s>\n" % who, "Email Address\n​%s\n" % who):
+        code, said, rows = plan_cli(body)
+        assert code == 0 and [r["prospect_id"] for r in rows] == ["z"], (body, said, rows)
+
+
+def test_suppression_list_that_cannot_be_read_stops_the_run():
+    for body in ("", "value\n", "\n\n", "contact\nsam\n", "value\nsam smith\n", "email,note\n,asked to stop\n",
+                 ("value\n" + addr("a") + "\n").encode("utf-16-le"), b"value\n\xe9" b"@x.example\n"):
+        code, said, rows = plan_cli(body)
+        assert code == 3 and rows is None and "refused" in said, (body, code, said)
+
+
+def test_missing_or_empty_input_is_exit_2():
+    assert cli(["dedupe", "--prospects", "=nope", "--out", "=o"])[0] == 2
+    assert cli(["dedupe", "--prospects", "=p", "--out", "=o"], p="email,step\n")[0] == 2
+    assert cli(["lint", "--config", "=nope", "--templates", "=nope"])[0] == 2
+    assert cli(["lint"])[0] == 2
+    assert plan_cli("value\n" "@x.example\n", "prospect_id,email\n")[0] == 2
+
+
+def test_missing_state_column_stops_and_capital_header_is_read():
+    row = pr("a")
+    row["Replied"] = "Y"
+    del row["replied"]
+    code, _, rows = plan_cli("@x.example\n", sheet(row))
+    assert code == 0 and rows == []
+    del row["Replied"]
+    code, said, rows = plan_cli("@x.example\n", sheet(row))
+    assert code == 3 and "replied" in said and rows is None
+
+
+def test_dedupe_keeps_a_reply_and_bounce_of_any_copy():
+    for order in (1, -1):
+        rows, _ = sp.dedupe([pr("a", step="1", replied="y", last_sent="2027-03-01"),
+                             pr("a", step="2", replied="", bounced="hard", last_sent="2027-02-01")][::order])
+        assert (rows[0]["step"], rows[0]["replied"], rows[0]["bounced"], rows[0]["last_sent"]) == (
+            "2", "y", "hard", "2027-03-01")
+
+
+def test_dedupe_says_what_it_dropped():
+    code, said, _ = cli(["dedupe", "--prospects", "=p", "--out", "=o"], p=sheet(pr("a"), dict(pr("b"), email="")))
+    assert code == 0 and "kept 1, merged 0, dropped 1 with no email" in said
+
+
+def test_out_never_overwrites_an_input():
+    code, said, tmp = cli(["check-suppression", "--prospects", "=p", "--suppression", "=s", "--out", "=s"],
+                          p=sheet(pr("a")), s="value\n" "@x.example\n")
+    assert code == 3 and (tmp / "s").read_text() == "value\n" "@x.example\n"
+    assert cli(["dedupe", "--prospects", "=p", "--out", "=p"], p=sheet(pr("a")))[0] == 3
+
+
+def test_same_address_twice_is_planned_once():
+    rows, skipped = run([pr("a"), pr("b", addr("A"))], config=live_config(), live=True)
+    assert [r["prospect_id"] for r in rows] == ["a"] and "duplicate" in skipped[0]["reason"]
+    rows, skipped = run([pr("a"), pr("b", addr("a"), replied="y")])
+    assert rows == [] and len(skipped) == 2
+    rows, skipped = run([pr("a"), pr("b", addr("a"), step="1", last_sent="2027-03-02")])
+    assert rows == [] and {s["reason"][:9] for s in skipped} == {"duplicate", "gap not r"}
+
+
+def test_any_word_in_replied_stops_and_no_does_not():
+    for v in ("2026-12-03", "booked a call", "X", "TRUE", "Yes"):
+        rows, skipped = run([pr("a", replied=v)])
+        assert rows == [] and skipped[0]["reason"].startswith("replied: sequence stopped"), v
+    for v in ("", "No", "FALSE", "0", "N"):
+        assert len(run([pr("a", replied=v)])[0]) == 1, v
+
+
+def test_bad_rows_are_skipped_with_a_reason():
+    for kw, why in ((dict(step="1"), "last send date missing"), (dict(step="1", last_sent="04/01/2027"), "cannot be read"),
+                    (dict(step="two"), "whole number"), (dict(last_sent="2027-01-01"), "set the step"),
+                    (dict(lawful_basis="None"), "no lawful basis")):
+        rows, skipped = run([pr("a", **kw), pr("z")])
+        assert [r["prospect_id"] for r in rows] == ["z"] and why in skipped[0]["reason"], (kw, skipped)
+    for bad in ("bad", " ", "a@b", "a b" "@x.example"):
+        rows, skipped = run([dict(pr("a"), email=bad)], config=live_config(), live=True)
+        assert rows == [] and skipped[0]["reason"] == "not an email address", bad
+
+
+def test_a_row_with_an_extra_comma_is_skipped_not_a_crash():
+    code, said, rows = plan_cli("@x.example\n", sheet(pr("z")) + "q,q%s,basis,s1,+00:00,0,,n,n,Q,Q,Q,Q\n" % addr("q"))
+    assert code == 0 and [r["prospect_id"] for r in rows] == ["z"], said
+
+
+def test_now_with_an_offset_is_turned_into_utc_and_bad_now_is_refused():
+    rows, skipped = run([pr("a")], now=dt.datetime.fromisoformat("2027-03-03T12:00+05:30"))
+    assert rows == [] and skipped[0]["reason"] == "outside the local send window"
+    assert cli(["plan", "--config", "c", "--templates", "t", "--prospects", "p", "--suppression", "s", "--now", "noon",
+                "--out", "o"])[0] == 3
+
+
+def test_lint_catches_a_gap_in_the_step_numbers():
+    c = copy.deepcopy(CONFIG)
+    c["sequence"][1]["step"] = 3
+    assert any("numbered" in e for e in sp.lint(c, dict(TEMPLATES, **{"3": TEMPLATES["2"]})))

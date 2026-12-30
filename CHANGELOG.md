@@ -2,6 +2,19 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.4.1
+
+- Fixed: opted-out people in a suppression list saved by Excel (UTF-8 with a mark or UTF-16) were still planned for a live send.
+- Fixed: a suppression list with a column called `email`, with no header line or with `x.com` in place of `@x.com` was ignored without a word. It is read now. A list that is empty or cannot be read in full stops the run. If nobody has opted out yet, put one line in it: `@nobody.invalid`.
+- Fixed: `dedupe` could keep the copy of a person that did not say they had replied or bounced, so the sequence went on.
+- Fixed: the same address on two rows got two emails in one batch, also when one of the rows said "replied".
+- Fixed: a date or "booked a call" in the `replied` column was not read as a reply. Anything but blank, no, n, false or 0 stops the sequence now.
+- Fixed: a follow-up was planned when the last send date was missing and rows with a broken email were planned with it.
+- Fixed: a lawful basis of "none" or "unknown" counted as a basis.
+- Fixed: one unreadable date or one extra comma stopped the whole plan with a crash. That row is now skipped with its reason.
+- Fixed: a header such as `Replied` in capitals was not found. A missing state column stops the plan now.
+- `dedupe` says how many rows it dropped for having no email. `--out` never overwrites an input file. A missing or empty input ends with exit code 2.
+
 ## v0.4.0
 
 - The worked example is corrected: what it says now follows from its own numbers and sources.
