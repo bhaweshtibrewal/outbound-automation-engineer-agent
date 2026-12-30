@@ -53,7 +53,7 @@ Sales Development Representative Agent for a second opening variant.
 ## Step 5. Go live
 
 After the copy is fixed and approved, the lead sets `"mode": "live"` and runs `plan --live`. The 14 suppressed
-addresses are still skipped. The plan goes to the sending tool.
+addresses and the 4 without a lawful basis are still skipped. The plan goes to the sending tool.
 
 ## Step 6. First week
 
