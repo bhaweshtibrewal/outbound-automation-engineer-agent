@@ -1,5 +1,5 @@
 {
-  "description": "Outbound Automation Engineer Agent: AI cold email automation engineer, an AI agent skill for Claude, ChatGPT, Gemini, Codex, Cursor and GitHub Copilot. It designs and runs a safe cold outbound engine: test mode by default, per-sender and per-domain caps, local send windows, a suppression list and a stop on any reply. Free under Apache-2.0.",
+  "description": "Outbound Automation Engineer Agent: AI cold email automation engineer, a free, open-source AI agent skill for Claude, ChatGPT, Gemini, Codex, Cursor and GitHub Copilot. It designs and runs a safe cold outbound engine: test mode by default, per-sender and per-domain caps, local send windows, a suppression list and a stop on any reply. Apache-2.0.",
   "homepage": "https://github.com/bhaweshtibrewal/xtarvrse-skills",
   "topics": [
     "outbound",
@@ -14,7 +14,7 @@
     "agent-skills",
     "claude-skills",
     "claude-code-skill",
-    "agents-md",
+    "open-source",
     "codex-skills",
     "chatgpt-skills",
     "gemini-skills",
