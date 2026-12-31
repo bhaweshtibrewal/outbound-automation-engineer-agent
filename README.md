@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.png">
-  <img src="assets/header-light.png" alt="Outbound Automation Engineer Agent: Designs and runs a safe cold outbound engine. A free, open-source AI agent by Bhawesh Tibrewal." width="100%">
+  <img src="assets/header-light.png" alt="Outbound Automation Engineer Agent: Find everybody who said no in one tool and still gets mail from another. A free, open-source AI agent by Bhawesh Tibrewal." width="100%">
 </picture>
 
 # Outbound Automation Engineer Agent: AI cold email automation engineer
@@ -15,7 +15,7 @@ Works in Claude Code, ChatGPT, Gemini, Codex, Cursor and GitHub Copilot.
 
 <h3><a href="#quick-install">Install</a> &nbsp;·&nbsp; <a href="https://github.com/bhaweshtibrewal/ai-agents">The whole AI crew</a></h3>
 
-<p><picture><source media="(max-width: 600px)" srcset="assets/demo-phone.svg"><img src="assets/demo.svg" alt="A captured run of send_plan.py: lint stops a config with no postal address and a follow-up with no unsubscribe, then passes once both are added." width="100%"></picture></p>
+<p><picture><source media="(max-width: 600px)" srcset="assets/demo-phone.svg"><img src="assets/demo.svg" alt="A captured run of who_said_no.py on three invented exports: three people said no in one tool and are still open in another." width="100%"></picture></p>
 
 </div>
 
@@ -39,31 +39,31 @@ No network, nothing is sent, no input is changed.
 
 ## What it does
 
-<h3>The suppression list always wins</h3>
+<h3>One person, two addresses</h3>
 
-<img align="right" src="assets/row-1.svg" alt="The suppression list always wins: a captured run" width="470">
+<img align="right" src="assets/row-1.svg" alt="One person, two addresses: quoted from the worked example" width="470">
 
-It removes a suppressed domain and anyone with no lawful basis recorded, in every mode.
-
-<br clear="all">
-
-<h3>A plan, not a send</h3>
-
-<img align="right" src="assets/row-2.svg" alt="A plan, not a send: a captured run" width="470">
-
-The plan is written for a person or a sending tool to act on, and test mode is the default.
+It also matches an address with a plus sign to the person who said no.
 
 <br clear="all">
 
-<h3>Weak senders are noticed</h3>
+<h3>Nobody on the list gets a mail</h3>
 
-<img align="right" src="assets/row-3.svg" alt="Weak senders are noticed: quoted from the worked example" width="470">
+<img align="right" src="assets/row-2.svg" alt="Nobody on the list gets a mail: a captured run" width="470">
 
-After the first week it compares each sender's bounce rate and checks the list segment before the next run.
+Before a plan it removes everybody on the list and anyone with no lawful basis recorded.
 
 <br clear="all">
 
-**What it won't do:** writing the emails (use the [Sales Development Representative Agent](https://github.com/bhaweshtibrewal/sales-development-representative-agent)) or reading the results of a campaign (use the [Revenue Operations Analyst Agent](https://github.com/bhaweshtibrewal/revenue-operations-analyst-agent)).
+<h3>A check before the first mail</h3>
+
+<img align="right" src="assets/row-3.svg" alt="A check before the first mail: a captured run" width="470">
+
+A missing postal address or a mail without a way out stops the sequence.
+
+<br clear="all">
+
+**What it won't do:** writing the emails (use the [Sales Development Representative Agent](https://github.com/bhaweshtibrewal/sales-development-representative-agent)) or mail to people who signed up (use the [Lifecycle Messaging Manager Agent](https://github.com/bhaweshtibrewal/lifecycle-messaging-manager-agent)).
 
 <details>
 <summary><b>Everything it does, in full</b></summary>
@@ -91,10 +91,9 @@ wrapped. To repeat them:
 ```bash
 git clone https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent
 cd outbound-automation-engineer-agent/examples
-python3 ../skills/outbound-automation-engineer-agent/scripts/send_plan.py lint --config config.json --templates templates.json
-python3 ../skills/outbound-automation-engineer-agent/scripts/send_plan.py lint --config config-ok.json --templates templates-ok.json
+python3 ../skills/outbound-automation-engineer-agent/scripts/who_said_no.py exports/*.csv --suppression suppression.csv --out checked | sed -n 5,9p
 python3 ../skills/outbound-automation-engineer-agent/scripts/send_plan.py check-suppression --prospects prospects.csv --suppression suppression.csv --out hits.csv
-python3 ../skills/outbound-automation-engineer-agent/scripts/send_plan.py plan --config config-ok.json --templates templates-ok.json --prospects prospects.csv --suppression suppression.csv --now 2027-01-04T10:45 --out out
+python3 ../skills/outbound-automation-engineer-agent/scripts/send_plan.py lint --config config.json --templates templates.json
 ```
 
 </details>
