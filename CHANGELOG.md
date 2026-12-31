@@ -2,6 +2,12 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.5.2
+
+- The page has a new title: "Outbound Automation Engineer: stop mailing people who already said no". What it runs in stands in the first line under it.
+- New part "Make this agent better": how to report a wrong answer or change the text in the browser, without a terminal.
+- `tools/check_repo.py` is the crew's current copy.
+
 ## v0.5.1
 
 - Fixed: `send_plan.py dedupe --out` and `check-suppression --out` wrote over any file with that name, also over your list of people who said no. On a Mac or Windows disk `P.csv` even replaced its own input `p.csv`. **`--out` must be new now, for `plan` too: a second plan needs its own folder.** If a job runs these commands with one fixed name, put the date into the name.
