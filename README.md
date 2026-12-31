@@ -19,7 +19,7 @@ Works in Claude Code, ChatGPT, Gemini, Codex, Cursor and GitHub Copilot.
 
 </div>
 
-**Outbound Automation Engineer Agent** is a free, open-source AI agent skill. It designs and runs a safe cold outbound engine. It works in any agent that loads the open Agent Skills format: Claude Code and the Claude apps, ChatGPT, Gemini, Codex, Cursor, GitHub Copilot and local agents (see [Use it with](#use-it-with)). An `AGENTS.md` copy covers other coding agents.
+**Outbound Automation Engineer Agent** is a free, open-source AI agent skill. It makes sure that nobody who said no gets another mail, from any tool. After that it plans a small and careful sequence for people who may be written to. It never sends. It works in any agent that loads the open Agent Skills format: Claude Code and the Claude apps, ChatGPT, Gemini, Codex, Cursor, GitHub Copilot and local agents (see [Use it with](#use-it-with)). An `AGENTS.md` copy covers other coding agents.
 
 **He took himself off your newsletter and then got your sales mail.** Every tool keeps its own list of people who said no and none tells the
 others. Gmail's mail merge even says that
@@ -65,10 +65,6 @@ After the first week it compares each sender's bounce rate and checks the list s
 
 **What it won't do:** writing the emails (use the [Sales Development Representative Agent](https://github.com/bhaweshtibrewal/sales-development-representative-agent)) or reading the results of a campaign (use the [Revenue Operations Analyst Agent](https://github.com/bhaweshtibrewal/revenue-operations-analyst-agent)).
 
-**What the script does not see:** They do not see a no by phone, in a chat or in a mailbox, a second address with another name or a tool without an export.
-`who_said_no.py` reads statuses in English: other words come back as a question. `send_plan.py` compares whole addresses, and `@x.com` on
-the list does not cover `mail.x.com`.
-
 <details>
 <summary><b>Everything it does, in full</b></summary>
 
@@ -79,6 +75,10 @@ the list does not cover `mail.x.com`.
 5. **Replies and bounces back** into the prospect table, so a sequence stops.
 6. **A plan for a small sequence** with caps, windows, gaps and a lawful basis for each person. Test mode by default.
 7. **A check before live**: true sender, postal address, a way out in each mail.
+
+**What the script does not see:** They do not see a no by phone, in a chat or in a mailbox, a second address with another name or a tool without an export.
+`who_said_no.py` reads statuses in English: other words come back as a question. `send_plan.py` compares whole addresses, and `@x.com` on
+the list does not cover `mail.x.com`.
 
 </details>
 
@@ -173,6 +173,8 @@ The skill loads when a request looks like one of these:
 ## Example prompts
 
 ```text
+Here are the exports of my newsletter, my sales tool and my CRM. Who said no in one and still gets mail from another?
+
 Set up our cold email engine for two sales mailboxes. The prospects are in data/prospects.csv with a lawful basis
 column and our suppression list is in data/suppression.csv. Lint the config, dedupe, check suppression and give me
 a test plan for today. Do not send anything.
@@ -221,7 +223,7 @@ Helper scripts run only where the agent can run code. The Gemini app and the Cla
 
 ### What is Outbound Automation Engineer Agent?
 
-Outbound Automation Engineer Agent is a free, open-source AI agent skill published as part of Bhawesh Tibrewal's AI Crew. It designs and runs a safe cold outbound engine.
+Outbound Automation Engineer Agent is a free, open-source AI agent skill published as part of Bhawesh Tibrewal's AI Crew. It makes sure that nobody who said no gets another mail, from any tool. After that it plans a small and careful sequence for people who may be written to. It never sends.
 
 ### Is Outbound Automation Engineer Agent a Claude skill?
 
