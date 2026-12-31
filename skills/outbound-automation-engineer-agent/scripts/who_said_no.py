@@ -30,9 +30,10 @@ from send_plan import EMAIL, NothingRead, Refused, norm, read_suppression, read_
 
 NAMED_NO = re.compile(r"unsub|opt.?out|cleaned|bounce|block(ed|list)|complain|suppress|do.?not|\bdnc\b|spam|removed", re.I)
 NO_FLAG = re.compile(r"\b(unsub\w*|opt(ed)? ?out\w*|block ?list\w*|black ?list\w*|suppress\w*|complain\w*|spam|do not (contact|email|mail)|dnc|clean(ed)?|(hard )?bounced?)\b")
-YES_FLAG = re.compile(r"\b(subscribed|opt(ed)? ?in|marketing consent|email consent|accepts? (email )?marketing|can email)\b")
+YES_FLAG = re.compile(r"\b(subscribed|opt(ed)? ?in|marketing consent|email consent|accepts? (email )?marketing|can email|consent|permission|newsletter|mailing list)\b")
 STATUS = re.compile(r"\bstatus\b|\bstate\b|\bstage\b|\binterest\b|\boutcome\b|\bresult\b|\bdisposition\b")
 NO_WORD = re.compile(r"\b(un ?sub\w*|opt(ed)? ?out|bounced?|hard bounce\w*|complain\w*|complaint|spam|block(ed)?|block ?listed|black ?listed|suppressed|cleaned|invalid|do not (contact|email|mail)|dnc|not interested|removed?)\b")
+STOP_TEXT = re.compile(r"\b(un ?subscrib\w*|opt(ed|s)? ?out|do not (contact|email|mail|write)|remove (me|him|her|them)|take (me|him|her|them) off|no more (mail|email)s?|complain\w*)\b")
 SOFT = re.compile(r"\bsoft bounce")
 OPEN_WORD = re.compile(r"^(active|subscribed|contacted|in progress|running|scheduled|queued|pending|new|open|lead|customer|sent|delivered|opened|clicked|completed?|finished|paused|not (yet )?contacted|interested|positive|"
                        r"replied|meeting (booked|completed)|won|lost|out of office|soft bounced?|valid|verified|ok)$")
@@ -93,8 +94,10 @@ def judge(name, head, row, no_words, open_words):
             else:
                 look = look or f"{h} = {raw[:30]}"
         elif YES_FLAG.search(h) and not STATUS.search(h):
-            if w in FALSE - {""} or NO_WORD.search(w):
+            if w in FALSE - {""} or NO_WORD.search(w) or re.search(r"\b(withdrawn|revoked|declined|refused|denied|expired)\b", w):
                 no = no or f"{h} = {raw[:30]}"
+            elif w and w not in TRUE and w not in ("subscribed", "granted", "given", "active", "opted in", "double opt in", "opt in") and not re.search(r"\d{4}", raw) and w not in open_words:
+                look = look or f"{h} = {raw[:30]}"
         elif re.fullmatch(r"(has )?(replied|responded)( at| date)?|repl(y|ies)( date| count)?", h):
             replied = replied or w not in FALSE
         elif STATUS.search(h) and not re.search(r"\b(verification|deal|address|country|us|billing|payment|order)\b", h) and w not in FALSE:
@@ -103,6 +106,11 @@ def judge(name, head, row, no_words, open_words):
             elif not (OPEN_WORD.match(w) or w in open_words):
                 look = look or f"{h} = {raw[:30]}"
             replied = replied or bool(REPLIED.search(w)) and w not in ("not replied", "no reply")
+        elif STOP_TEXT.search(w):
+            if re.search(r"\b(tags?|labels?|lists?|segments?|groups?)\b", h):
+                no = no or f"{h} = {raw[:30]}"
+            else:
+                look = look or f"{h} speaks of a no"
     if no:
         return "no", no, replied, bounced
     return ("look", look, replied, bounced) if look else ("open", "", replied, bounced)

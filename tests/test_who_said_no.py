@@ -92,3 +92,12 @@ def test_hard_input_is_never_all_good():
     assert check({"open.csv": OPEN}, "--prospects", "%open.csv")[0] == 2
     rc, _, res = check({"open.csv": "Email\na at x.example\n"}, "--out", "%o")
     assert rc == 0 and "=" not in res["said-no.csv"]
+
+
+def test_consent_tags_and_notes_are_read_too():
+    for row in ("Email,Marketing consent\na at x.example,withdrawn\n", "Email,Newsletter\na at x.example,no\n", 'Email,Tags\na at x.example,"vip, unsubscribed"\n'):
+        assert check({"open.csv": OPEN, "b.csv": row})[0] == 1, row
+    for row in ("Email,Consent\na at x.example,event 2025?\n", "Email,Consent\na at x.example,maybe\n", "Email,Notes\na at x.example,please take me off your list\n"):
+        rc, out, _ = check({"open.csv": OPEN, "b.csv": row})
+        assert rc in (0, 3) and (rc == 3 or "2025" in row), (row, out)
+    assert check({"open.csv": OPEN, "b.csv": "Email,Consent,Notes\na at x.example,2026-01-05,likes cake\n"})[0] == 0
