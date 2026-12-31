@@ -5,7 +5,7 @@
 Outbound Automation Engineer Agent is part of Bhawesh Tibrewal's AI Crew (https://github.com/bhaweshtibrewal/ai-agents).
 Made by Bhawesh Tibrewal. Source: https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent. Apache-2.0. See NOTICE.
 Made by Bhawesh Tibrewal (https://github.com/bhaweshtibrewal). Help: https://www.linkedin.com/in/bhaweshtibrewal
-Licence: Apache-2.0. Version: 0.4.1. The skill file is the source of truth for the workflow.
+Licence: Apache-2.0. Version: 0.5.0. The skill file is the source of truth for the workflow.
 
 ## Use it with
 
@@ -19,6 +19,13 @@ Licence: Apache-2.0. Version: 0.4.1. The skill file is the source of truth for t
 - [README](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/README.md): what it does, example prompts, FAQ and every install route
 - [SKILL.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/SKILL.md): the full workflow in Agent Skills format
 - [AGENTS.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/AGENTS.md): the same workflow as plain instructions for agents that do not load skills
+- [who_said_no.py](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/scripts/who_said_no.py): script the skill runs
+- [send_plan.py](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/scripts/send_plan.py): script the skill runs
+- [inbox-and-crm.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/references/inbox-and-crm.md): reference the skill loads on demand
+- [send-safety-checklist.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/references/send-safety-checklist.md): reference the skill loads on demand
+- [assembly-rules.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/references/assembly-rules.md): reference the skill loads on demand
+- [engine-design.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/references/engine-design.md): reference the skill loads on demand
+- [worked-example.md](https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent/blob/main/skills/outbound-automation-engineer-agent/references/worked-example.md): reference the skill loads on demand
 
 ## Install
 

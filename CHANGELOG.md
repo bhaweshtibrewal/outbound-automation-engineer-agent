@@ -2,6 +2,13 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.5.0
+
+- New: `scripts/who_said_no.py` compares the exports of all tools you send from and names everybody who said no, bounced or complained in one and is still open in another. It writes one suppression list, a list of addresses to block for each tool and, if you want, the prospect table with replies and bounces. It shortens addresses on the screen, uses no network and changes no input. Tests and invented exports included.
+- New: `references/inbox-and-crm.md` says where each tool hides a no, with links and dates.
+- Changed: `SKILL.md` starts with the people who said no. A sequence comes after a clean check. No safety rule became weaker.
+- Changed: the set-up asks 3 questions.
+
 ## v0.4.1
 
 - Fixed: opted-out people in a suppression list saved by Excel (UTF-8 with a mark or UTF-16) were still planned for a live send.

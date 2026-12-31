@@ -1,0 +1,94 @@
+"""who_said_no.py: nobody who said no may get lost, in any spelling of a file."""
+import contextlib
+import importlib.util
+import io
+import pathlib
+import tempfile
+
+S = pathlib.Path(__file__).resolve().parent.parent / "skills" / "outbound-automation-engineer-agent" / "scripts"
+AT = chr(64)
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, S / (name + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+ws, sp = load("who_said_no"), load("send_plan")
+
+
+def check(files, *args, listed=None):
+    """files: {name: text with 'at' as the sign}. Returns code, screen, {result file: text}"""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        paths = []
+        for name, text in files.items():
+            raw = text.replace(" at ", AT)
+            (t / name).write_bytes(raw.encode("utf-16") if name.startswith("u16") else raw.encode("utf-8-sig" if name.startswith("bom") else "utf-8"))
+            paths.append(str(t / name))
+        more = list(args)
+        if listed is not None:
+            (t / "list.txt").write_text(listed.replace(" at ", AT))
+            more += ["--suppression", str(t / "list.txt")]
+        more = [str(t / x[1:]) if x.startswith("%") else x for x in more]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                rc = ws.main(paths + more)
+            except SystemExit as e:
+                rc = e.code
+        res = {p.name: p.read_text() for p in (t / "o").glob("*")} if (t / "o").is_dir() else {}
+        return rc, out.getvalue() + err.getvalue(), res
+
+
+OPEN = "Email,Status\na at x.example,Active\n"
+
+
+def test_every_way_to_write_a_no():
+    for other in ({"unsubscribed_segment.csv": "Email Address\na at x.example\n"}, {"b.csv": "email;Unsubscribed\nA at X.example;2026-01-05\n"}, {"bom.csv": "E-mail,Opted Out\na at x.example,TRUE\n"},
+                  {"u16.csv": "Email\tSubscribed\na at x.example\tno\n"}, {"b.csv": "Email,Lead Status\na at x.example,UNSUBSCRIBED\n"}, {"b.csv": 'Name,Email,Interest Status\n"Doe, ""A""",a at x.example,Not interested\n'},
+                  {"b.csv": "Email,Do not contact\na at x.example,x\n"}, {"b.csv": "Email,leadStatus\na at x.example,Bounced\n"}, {"b.csv": "Email,Blocklisted\na+news at x.example,1\n"}):
+        rc, out, _ = check({"open.csv": OPEN, **other})
+        assert rc == 1 and "LEAK" in out, (other, out)
+        assert "a" + AT not in out, out
+
+
+def test_no_leak_and_an_unknown_word():
+    assert check({"open.csv": OPEN, "b.csv": "Email,Unsubscribed\nb at x.example,no\n"})[0] == 0
+    rc, out, _ = check({"open.csv": "Email,Status\na at x.example,Zombie\n"})
+    assert rc == 3 and "Zombie" in out
+    assert check({"open.csv": "Email,Status\na at x.example,Zombie\n"}, "--open", "zombie")[0] == 0
+    assert check({"open.csv": "Email,Status\na at x.example,Zombie\n", "b.csv": "Email\na at x.example\n"}, "--no", "Zombie")[0] == 1
+    assert check({"open.csv": "Email,Status,Unsubscribed\na at x.example,Active,maybe\n"})[0] == 3
+
+
+def test_the_list_covers_domains_and_is_never_made_shorter():
+    rc, out, res = check({"open.csv": OPEN}, "--out", "%o", listed=" at x.example\nold at y.example\n".replace(" at x", AT + "x"))
+    assert rc == 1 and "whole domain" in out, out
+    got = res["suppression.csv"].splitlines()
+    assert AT + "x.example" in got and "old" + AT + "y.example" in got and "remove-from-open.csv" in res
+
+
+def test_the_new_list_stops_the_plus_address_in_the_plan():
+    rc, _, res = check({"open.csv": "Email,Status\na+work at x.example,Active\n", "unsubscribed.csv": "Email\na at x.example\n"}, "--out", "%o")
+    supp = sp.supp_set([{"value": v} for v in res["suppression.csv"].splitlines()[1:]])
+    assert rc == 1 and sp.is_suppressed("a+work" + AT + "x.example", supp) and sp.is_suppressed("a" + AT + "x.example", supp)
+
+
+def test_prospects_come_back_with_replied_and_bounced():
+    files = {"tool.csv": "Email,Status\na at x.example,Replied\nb at x.example,Bounced\nc at x.example,Active\n", "p.csv": "prospect_id,email,lawful_basis,replied,bounced\n1,a at x.example,event,n,n\n2,b at x.example,event,,\n3,c at x.example,event,n,n\n"}
+    rc, _, res = check(files, "--out", "%o", "--prospects", "%p.csv")
+    rows = res["prospects.csv"].splitlines()
+    assert rows[0] == "prospect_id,email,lawful_basis,replied,bounced" and rows[1].endswith("event,y,n") and rows[2].endswith("event,,y") and rows[3].endswith("event,n,n"), rows
+
+
+def test_hard_input_is_never_all_good():
+    for text in ("", "Name,City\nAnn,Rome\n", "Email\n", "1,234.50\n"):
+        assert check({"open.csv": text})[0] == 2, text
+    assert check({"open.csv": "Email,Status\nbroken,Active\na at x.example,Active\n"})[0] == 3
+    assert check({"open.csv": OPEN}, listed="")[0] == 2
+    assert check({"open.csv": OPEN}, "--prospects", "%open.csv")[0] == 2
+    rc, _, res = check({"open.csv": "Email\na at x.example\n"}, "--out", "%o")
+    assert rc == 0 and "=" not in res["said-no.csv"]

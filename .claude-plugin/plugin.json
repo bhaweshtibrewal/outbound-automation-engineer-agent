@@ -1,7 +1,7 @@
 {
   "name": "outbound-automation-engineer-agent",
-  "description": "Use when you set up cold outbound and want a safe engine: a plan for the sends with test mode on by default, caps per sender and per domain, local send windows, a suppression list that is never bypassed and an unsubscribe line in every message. Also for cleaning duplicate prospects, checking prospects without a lawful basis, scanning the inbox so a reply stops the sequence and syncing to the CRM. The scripts plan, lint, dedupe and check suppression and never send. Not for writing the emails (use sales-development-representative-agent) or for reading the results of a campaign (use revenue-operations-analyst-agent).",
-  "version": "0.4.1",
+  "description": "Use when mail goes out from more than one place and somebody who said no must not get another one: \"he unsubscribed and still got an email\", \"merge my unsubscribe lists\", \"is everybody who opted out really out\", bounces and replies back into the prospect list. Lays the exports of the newsletter, the sales tool and the CRM side by side, names everybody who opted out in one and is still open in another and writes one suppression list for all. Also for a cold email sequence run by one person: a plan with daily caps, send windows, gaps between steps and a recorded lawful basis for each person, in test mode by default. It never sends. Not for writing the emails (use sales-development-representative-agent) or mail to people who signed up (use lifecycle-messaging-manager-agent).",
+  "version": "0.5.0",
   "author": {
     "name": "Bhawesh Tibrewal"
   },

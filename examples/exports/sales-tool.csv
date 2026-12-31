@@ -1,0 +1,6 @@
+Email,Campaign,Lead Status,Interest Status
+Ana@clinic-a.example,Autumn,Active,
+ben@clinic-b.example,Autumn,Bounced,
+"carla@clinic-c.example","Autumn, second try",Completed,Not interested
+dev+work@clinic-d.example,Autumn,Active,
+eva@clinic-e.example,Autumn,Snoozed,
