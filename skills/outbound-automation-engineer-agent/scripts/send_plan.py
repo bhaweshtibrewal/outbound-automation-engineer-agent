@@ -18,6 +18,7 @@ replied (y/n), bounced (y/n), plus any merge fields your templates use.
 suppression.csv: a column named value, email, e-mail or address. A plain list with no header line works too. Each entry is an
 email or a domain ("@x.example" and "x.example" mean the same). Files saved by Excel or Notepad (UTF-8 with a mark, UTF-16) are read.
 A suppression list that is empty, has no known column or holds an entry that cannot be read stops the run.
+--out must be new: no file is written over, so an approved plan or a suppression list cannot get lost.
 --now is UTC. Each prospect's window is checked in their own local time.
 
 What it does not see: opt-outs that never reached the list, a second address of the same person (a plus address counts
@@ -135,11 +136,20 @@ def guard_out(out, *inputs):
     for p in inputs:
         if p and pathlib.Path(out).resolve() == pathlib.Path(p).resolve():
             raise Refused("--out %s is an input file: choose another name" % out)
+    if pathlib.Path(out).exists():  # also Plan.csv for plan.csv, on a disk where both are one file
+        raise Refused("%s exists already and is not written over: choose a new name or folder" % out)
+
+
+def guard(value):
+    """A cell that a spreadsheet would run as a formula gets a quote in front. A time zone, a number, a - and @x.com stay."""
+    plain = re.fullmatch(r"@[\w.-]+|[+-]\d{2}:\d{2}|[+-]?\d[\d .,()-]*|-", value)
+    return "'" + value if value and value[0] in "=+-@\t\r" and not plain else value
 
 
 def write_csv(path, rows, keys=None):
     keys = keys or (list(rows[0].keys()) if rows else ["empty"])
-    with open(path, "w", newline="", encoding="utf-8") as fh:
+    rows = [{k: guard(v) if isinstance(v, str) else v for k, v in r.items()} for r in rows]
+    with open(path, "x", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=keys, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
@@ -294,6 +304,12 @@ def assemble(template, prospect, sender, config):
     fields = dict(prospect)
     fields.update(sender_name=sender["name"], sender_address=sender["address"], company=config["company"],
                   postal_address=config["postal_address"], unsubscribe=config["unsubscribe"])
+    ours = ("sender_name", "sender_address", "company", "postal_address", "unsubscribe")
+
+    def one_line(names):  # a line break in a name could become a header such as Bcc in the sending tool
+        for n in names:
+            if n not in ours and len(str(fields[n]).splitlines()) > 1:
+                raise Refused("a line break in %s" % n)
     out = []
     for raw in template.get("lines", []):
         required = raw.startswith("!")
@@ -303,10 +319,12 @@ def assemble(template, prospect, sender, config):
             if required:
                 raise Refused("required line has a blank field")
             continue
+        one_line(names)
         out.append(TOKEN.sub(lambda m: str(fields[m.group(1)]), line))
     subject_names = TOKEN.findall(template.get("subject", ""))
     if any(not str(fields.get(n, "")).strip() for n in subject_names):
         raise Refused("subject has a blank field")
+    one_line(subject_names)
     subject = TOKEN.sub(lambda m: str(fields[m.group(1)]), template["subject"])
     body = "\n".join(out)
     if LEFTOVER.search(body) or LEFTOVER.search(subject):

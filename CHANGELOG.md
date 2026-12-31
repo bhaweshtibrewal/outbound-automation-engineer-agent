@@ -2,6 +2,15 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.5.1
+
+- Fixed: `send_plan.py dedupe --out` and `check-suppression --out` wrote over any file with that name, also over your list of people who said no. On a Mac or Windows disk `P.csv` even replaced its own input `p.csv`. **`--out` must be new now, for `plan` too: a second plan needs its own folder.** If a job runs these commands with one fixed name, put the date into the name.
+- Fixed: a line break in a prospect's name went into the subject, where a sending tool could read it as an extra header such as `Bcc:`. That row is skipped with a reason.
+- Fixed: `who_said_no.py --prospects` put a quote before time zones such as `+02:00`, so the plan skipped everybody. The files of `send_plan.py` guard cells that a spreadsheet would run as a formula, time zones and numbers stay as they are.
+- Fixed: an address inside a status cell was printed in full on the screen.
+- Fixed: a run that said "nothing was checked" could leave half of its files behind. File names and the prospect table are checked first.
+- New: `who_said_no.py` also reads consent fields, tags and notes.
+
 ## v0.5.0
 
 - New: `scripts/who_said_no.py` compares the exports of all tools you send from and names everybody who said no, bounced or complained in one and is still open in another. It writes one suppression list, a list of addresses to block for each tool and, if you want, the prospect table with replies and bounces. It shortens addresses on the screen, uses no network and changes no input. Tests and invented exports included.

@@ -26,7 +26,7 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from send_plan import EMAIL, NothingRead, Refused, norm, read_suppression, read_text  # noqa: E402
+from send_plan import EMAIL, NothingRead, Refused, guard, norm, read_suppression, read_text  # noqa: E402
 
 NAMED_NO = re.compile(r"unsub|opt.?out|cleaned|bounce|block(ed|list)|complain|suppress|do.?not|\bdnc\b|spam|removed", re.I)
 NO_FLAG = re.compile(r"\b(unsub\w*|opt(ed)? ?out\w*|block ?list\w*|black ?list\w*|suppress\w*|complain\w*|spam|do not (contact|email|mail)|dnc|clean(ed)?|(hard )?bounced?)\b")
@@ -60,6 +60,12 @@ def short(address):
     return (name[:1] or "") + "***@" + host
 
 
+def seen(cell):
+    """What a cell says, for the screen: one line, addresses in it shortened, no hidden characters."""
+    text = EMAIL.sub(lambda m: short(m.group()), " ".join(cell[:300].split()))
+    return "".join(c for c in text if c.isprintable())[:30]
+
+
 def table(path):
     text = read_text(path)
     first = text.lstrip().split("\n", 1)[0]
@@ -90,35 +96,30 @@ def judge(name, head, row, no_words, open_words):
             if w in FALSE or w in ("subscribed", "active"):
                 continue
             if w in TRUE or re.search(r"\d{4}|\d{1,2}[/.]\d{1,2}", raw) or NO_WORD.search(w):
-                no, bounced = no or f"{h} = {raw[:30]}", bounced or "bounce" in h or "clean" in h
+                no, bounced = no or f"{h} = {seen(raw)}", bounced or "bounce" in h or "clean" in h
             else:
-                look = look or f"{h} = {raw[:30]}"
+                look = look or f"{h} = {seen(raw)}"
         elif YES_FLAG.search(h) and not STATUS.search(h):
             if w in FALSE - {""} or NO_WORD.search(w) or re.search(r"\b(withdrawn|revoked|declined|refused|denied|expired)\b", w):
-                no = no or f"{h} = {raw[:30]}"
+                no = no or f"{h} = {seen(raw)}"
             elif w and w not in TRUE and w not in ("subscribed", "granted", "given", "active", "opted in", "double opt in", "opt in") and not re.search(r"\d{4}", raw) and w not in open_words:
-                look = look or f"{h} = {raw[:30]}"
+                look = look or f"{h} = {seen(raw)}"
         elif re.fullmatch(r"(has )?(replied|responded)( at| date)?|repl(y|ies)( date| count)?", h):
             replied = replied or w not in FALSE
         elif STATUS.search(h) and not re.search(r"\b(verification|deal|address|country|us|billing|payment|order)\b", h) and w not in FALSE:
             if w in no_words or (NO_WORD.search(w) and not SOFT.search(w) and w not in open_words):
-                no, bounced = no or f"{h} = {raw[:30]}", bounced or "bounce" in w
+                no, bounced = no or f"{h} = {seen(raw)}", bounced or "bounce" in w
             elif not (OPEN_WORD.match(w) or w in open_words):
-                look = look or f"{h} = {raw[:30]}"
+                look = look or f"{h} = {seen(raw)}"
             replied = replied or bool(REPLIED.search(w)) and w not in ("not replied", "no reply")
         elif STOP_TEXT.search(w):
             if re.search(r"\b(tags?|labels?|lists?|segments?|groups?)\b", h):
-                no = no or f"{h} = {raw[:30]}"
+                no = no or f"{h} = {seen(raw)}"
             else:
                 look = look or f"{h} speaks of a no"
     if no:
         return "no", no, replied, bounced
     return ("look", look, replied, bounced) if look else ("open", "", replied, bounced)
-
-
-def guard(value):
-    """A cell that a spreadsheet would run as a formula gets a quote in front."""
-    return "'" + value if value and value[0] in "=+-@\t\r" and not re.fullmatch(r"@[\w.-]+", value) else value
 
 
 def save(path, head, rows):
@@ -137,6 +138,7 @@ def main(argv=None):
     ap.add_argument("--out", help="a new folder for the results")
     ap.add_argument("--prospects", help="prospect table of send_plan.py, written again into --out with replied and bounced filled in")
     a = ap.parse_args(argv)
+    writing = False
     try:
         if a.prospects and not a.out:
             raise Refused("--prospects needs --out")
@@ -146,6 +148,13 @@ def main(argv=None):
         names = [pathlib.Path(f).name for f in a.files]
         if len(set(names)) < len(names):
             raise Refused("two files have one name: rename one, the results are named after them")
+        stems = [pathlib.Path(n).stem.casefold() for n in names]
+        if out and len(set(stems)) < len(stems):
+            raise Refused("two files have one name apart from the ending: rename one, the results are named after them")
+        table_of_prospects = table(a.prospects) if a.prospects else None  # before anything is written
+        for col in ("replied", "bounced") if a.prospects else ():
+            if col not in table_of_prospects[0]:
+                raise Refused(f"{a.prospects} has no column {col}")
         listed = [e["value"] for e in read_suppression(a.suppression)] if a.suppression else []
         domains = {e[1:] for e in listed if e.startswith("@")}
         said, open_in, unread, replied, bounced, looks = {}, {}, [], set(), set(), {}
@@ -198,6 +207,7 @@ def main(argv=None):
         new = [m for k, v in said.items() for m in ([v[0]] if v[1] != "your suppression list" else []) + list(open_in.get(k, {}).values())]
         new = [m for m in dict.fromkeys(new) if m not in listed]
         if out:
+            writing = True
             out.mkdir(parents=True, exist_ok=True)
             save(out / "suppression.csv", ["value"], [[v] for v in dict.fromkeys(listed + new)] or [["@nobody.invalid"]])
             save(out / "said-no.csv", ["email", "said_no_in", "how", "still_open_in"], [[*said[k], "; ".join(open_in.get(k, {}))] for k in said])
@@ -206,10 +216,7 @@ def main(argv=None):
                 if hit:
                     save(out / f"remove-from-{pathlib.Path(name).stem}.csv", ["email"], hit)
             if a.prospects:
-                head, rows, at = table(a.prospects)
-                for col in ("replied", "bounced"):
-                    if col not in head:
-                        raise Refused(f"{a.prospects} has no column {col}")
+                head, rows, at = table_of_prospects
                 for r in rows:
                     r += [""] * (len(head) - len(r))
                     k = person(r[at])
@@ -220,7 +227,7 @@ def main(argv=None):
             print(f"\nWritten to {out}: suppression.csv ({len(set(listed + new))} entries, {len(set(new))} new), said-no.csv and a list for each tool with a LEAK.")
         return 1 if leaks else 3 if any(k - set(said) for k in looks.values()) or unread else 0
     except (Refused, NothingRead, OSError, csv.Error) as e:
-        print(f"who_said_no: nothing was checked: {e}", file=sys.stderr)
+        print(f"who_said_no: {'checked, but the results are not complete in ' + a.out if writing else 'nothing was checked'}: {e}", file=sys.stderr)
         return 2
 
 

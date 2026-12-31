@@ -301,3 +301,33 @@ def test_lint_catches_a_gap_in_the_step_numbers():
     c = copy.deepcopy(CONFIG)
     c["sequence"][1]["step"] = 3
     assert any("numbered" in e for e in sp.lint(c, dict(TEMPLATES, **{"3": TEMPLATES["2"]})))
+
+
+def test_no_file_is_written_over():
+    keep = "value\nno" + chr(64) + "example.org\n"
+    code, said, tmp = cli(["dedupe", "--prospects", "=p", "--out", "=old"], p=sheet(pr("a")), old=keep)
+    assert code == 3 and "exists already" in said and (tmp / "old").read_text() == keep, said
+    code, said, tmp = cli(["check-suppression", "--prospects", "=p.csv", "--suppression", "=s", "--out", "=P.csv"], **{"p.csv": sheet(pr("a")), "s": keep})
+    assert "prospect_id" in (tmp / "p.csv").read_text(), said
+    assert code == (3 if len(list(tmp.glob("*.csv"))) == 1 else 0), said  # one file on a Mac or Windows disk, two on Linux
+
+
+def test_a_second_plan_leaves_the_first_one():
+    import json as js
+    code, said, tmp = cli(["lint", "--config", "=c", "--templates", "=t"], c=js.dumps(live_config()), t=js.dumps(TEMPLATES), p=sheet(pr("a")), s="@nobody.invalid\n")
+    args = [x if not x.startswith("=") else str(tmp / x[1:]) for x in ("plan", "--config", "=c", "--templates", "=t", "--prospects", "=p", "--suppression", "=s", "--now", "2027-03-03T12:00", "--out", "=out")]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        assert sp.main(args + ["--live"]) == 0
+        first = (tmp / "out/plan.csv").read_text()
+        assert sp.main(args) == 3
+    assert (tmp / "out/plan.csv").read_text() == first and ",live," in first
+
+
+def test_a_line_break_in_a_name_is_skipped_and_a_formula_gets_a_quote():
+    for bad in ("Cat\nBcc: x", "Cat\rBcc: x", "Cat\u2028Bcc: x"):
+        rows, skipped = run([pr("a", first_name=bad), pr("b")])
+        assert [r["prospect_id"] for r in rows] == ["b"] and "line break in first_name" in skipped[0]["reason"], (bad, skipped)
+    code, said, tmp = cli(["dedupe", "--prospects", "=p", "--out", "=o"], p=sheet(pr("a", first_name="=HYPERLINK(1)"), pr("b", tz_offset="-05:00", first_name="-")))
+    text = (tmp / "o").read_text()
+    assert code == 0 and "'=HYPERLINK(1)" in text and "'-" not in text and "'+" not in text and "-05:00" in text, text

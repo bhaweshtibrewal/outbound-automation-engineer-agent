@@ -101,3 +101,24 @@ def test_consent_tags_and_notes_are_read_too():
         rc, out, _ = check({"open.csv": OPEN, "b.csv": row})
         assert rc in (0, 3) and (rc == 3 or "2025" in row), (row, out)
     assert check({"open.csv": OPEN, "b.csv": "Email,Consent,Notes\na at x.example,2026-01-05,likes cake\n"})[0] == 0
+
+
+def test_the_time_zone_survives_for_the_plan():
+    files = {"tool.csv": "Email,Status\na at x.example,Active\n", "p.csv": "prospect_id,email,first_name,tz_offset,replied,bounced\n1,a at x.example,=SUM(1),+02:00,-,n\n"}
+    _, _, res = check(files, "--out", "%o", "--prospects", "%p.csv")
+    row = res["prospects.csv"].splitlines()[1]
+    assert ",'=SUM(1),+02:00,-,n" in row, row
+    assert sp.local_ok(sp.dt.datetime(2027, 1, 4, 10, 0), row.split(",")[3], {"days": sp.DAYS, "start": "00:00", "end": "23:59"})[0]
+
+
+def test_an_address_inside_a_status_is_shortened():
+    for head, word in (("Do not contact", "asked by john.private at mail.example on phone"), ("Status", "john.private at mail.example\x1b[8m said so")):
+        rc, out, _ = check({"open.csv": OPEN, "b.csv": f"Email,{head}\na at x.example,{word}\n"})
+        assert "john" not in out and "j***" in out and "\x1b" not in out, out
+
+
+def test_a_refused_run_leaves_no_half_folder():
+    rc, out, res = check({"a.csv": OPEN, "b.csv": "Email,Unsubscribed\na at x.example,yes\n", "b.txt": OPEN}, "--out", "%o")
+    assert rc == 2 and res == {} and "apart from the ending" in out, out
+    rc, out, res = check({"a.csv": OPEN, "unsubscribed.csv": OPEN}, "--out", "%o", "--prospects", "%a.csv")
+    assert rc == 2 and res == {} and "no column replied" in out, out
