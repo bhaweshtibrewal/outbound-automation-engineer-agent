@@ -1,6 +1,6 @@
 # Outbound Automation Engineer Agent
 
-> Outbound Automation Engineer Agent: AI cold email automation engineer, an AI agent skill for Claude, ChatGPT, Gemini, Codex, Cursor and GitHub Copilot. It designs and runs a safe cold outbound engine: test mode by default, per-sender and per-domain caps, local send windows, a suppression list and a stop on any reply. Free under Apache-2.0.
+> Outbound Automation Engineer Agent: AI cold email automation engineer, an AI agent skill for Claude, ChatGPT, Gemini, Codex, Cursor and GitHub Copilot. Find everybody who said no in one tool and still gets mail from another. Lays the exports of the newsletter, the sales tool and the CRM side by side, names everybody who opted out in one and is still open in another and writes one suppression list for all. It never sends. Free under Apache-2.0.
 
 Outbound Automation Engineer Agent is part of Bhawesh Tibrewal's AI Crew (https://github.com/bhaweshtibrewal/ai-agents).
 Made by Bhawesh Tibrewal. Source: https://github.com/bhaweshtibrewal/outbound-automation-engineer-agent. Apache-2.0. See NOTICE.
