@@ -43,10 +43,11 @@ NO = {"", "n", "no", "false", "0", "-"}
 NO_BASIS = NO | {"none", "n/a", "na", "unknown", "?", "tbd"}
 OUR_FIELDS = ("sender_name", "sender_address", "company", "postal_address", "unsubscribe")  # from the config
 STATE = ("prospect_id", "email", "lawful_basis", "owner", "tz_offset", "step", "last_sent", "replied", "bounced")
-EMAIL = re.compile(r"[^@\s<>,;:\"'()\[\]]+@[\w-]+(?:\.[\w-]+)+")
+# An apostrophe counts between two letters only: o'brien is one name, 'ann in quotes is not.
+EMAIL = re.compile(r"(?<![\w.])[^@\s<>,;:|\"'()\[\]/][^@\s<>,;:|\"'()\[\]]{0,200}(?:(?<=\w)'(?=\w)[^@\s<>,;:|\"'()\[\]]{1,200}){0,3}@[\w-]+(?:\.[\w-]+)+")
 DOMAIN = re.compile(r"(?:\*?@|\*\.)?([\w-]+(?:\.[\w-]+)+)")
 ENTRY_COLUMNS = (("value", "email", "e mail", "email address", "e mail address", "domain"), ("address", "name"))
-INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+INVISIBLE = {**dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff")), **dict.fromkeys(map(ord, "\u2018\u2019\u02bc"), "'")}  # one apostrophe for all
 BROKEN = "_broken"
 
 
@@ -157,7 +158,7 @@ def write_csv(path, rows, keys=None):
 
 
 def norm(email):
-    return email.translate(INVISIBLE).strip().lower()
+    return re.sub(r"&(?:#0?39|#x27|apos);", "'", email.translate(INVISIBLE).strip().lower())
 
 
 def stops(value):
@@ -380,7 +381,7 @@ def plan(config, templates, prospects, supp_rows, now_utc, live_flag=False):
         skipped.append({"prospect_id": p.get("prospect_id", ""), "email": p.get("email", ""), "reason": why})
 
     for i, p in enumerate(prospects):
-        email = p.get("email", "")
+        email = norm(p.get("email", ""))  # what is checked is what goes into the plan
         if is_suppressed(email, supp):
             skip(p, "suppressed")
             continue

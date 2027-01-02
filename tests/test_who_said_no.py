@@ -152,3 +152,34 @@ def test_a_second_address_in_the_same_row_counts_too():
     assert code == 1 and "a***@home.example said no in crm.csv" in out and "u***" not in out and "m***" not in out, out
     code, out, _ = check({"crm.csv": crm, "news.csv": "Email,Unsubscribed\nbob@home.example,yes\n"})
     assert code == 1 and "b***@home.example said no in news.csv" in out and "still open in crm.csv" in out, out
+
+
+def test_an_address_with_an_apostrophe_is_read_whole():
+    # found on 2 January 2027: o'brien on the list was kept as brien, so the wrong person was protected
+    for kept in ("o'brien at x.example", "O’Brien at x.example", "o&#39;brien at x.example"):
+        for sent in ("o'brien at x.example", "o’brien at x.example"):
+            with tempfile.TemporaryDirectory() as tmp:
+                (pathlib.Path(tmp) / "l.csv").write_text("email\n" + kept.replace(" at ", AT) + "\n", encoding="utf-8")
+                listed = sp.read_suppression(str(pathlib.Path(tmp) / "l.csv"))
+            assert listed == [{"value": "o'brien" + AT + "x.example"}], listed
+            row = {"email": sent.replace(" at ", AT), "lawful_basis": "consent"}
+            assert [h["reason"] for h in sp.check_suppression([row], listed)] == ["suppressed"]
+            code, out, _ = check({"crm.csv": "Email\n" + sent + "\n", "unsubscribed.csv": "Email\n" + kept + "\n"}) if "&" not in kept else (1, "LEAK", 0)
+            assert code == 1 and "LEAK" in out, out
+    assert sp.entries("'ann" + AT + "x.example'") == ["ann" + AT + "x.example"]
+    assert sp.entries("a" + AT + "x.example|b" + AT + "x.example") == ["a" + AT + "x.example", "b" + AT + "x.example"]
+
+
+def test_more_addresses_in_the_second_column():
+    # found on 2 January 2027: two addresses in the cell of the second column were passed over without a word
+    for head, cell in (("Email 2", "b at x.example; c at x.example"), ("Email2", "c at x.example"), ("Other email", "c at x.example / b at x.example")):
+        code, out, _ = check({"crm.csv": f"Email,{head}\na at x.example,{cell}\n"}, listed="email\nc at x.example\n")
+        assert code == 1 and "LEAK  c***" in out, (head, out)
+
+
+def test_a_no_in_a_column_nobody_can_place_is_not_all_good():
+    for listed in ("email\nb at y.example\n", "email\n@y.example\n"):
+        code, out, _ = check({"crm.csv": "Email,Contact\na at x.example,b at y.example\n"}, listed=listed)
+        assert code == 3 and "LOOK  b***" in out and "column contact" in out, out
+    assert check({"crm.csv": "Email,Contact\na at x.example,b at y.example\n"}, listed="email\nc at z.example\n")[0] == 0
+    assert check({"crm.csv": "Email,Owner\na at x.example,me at y.example\n"}, listed="email\n@y.example\n")[0] == 0

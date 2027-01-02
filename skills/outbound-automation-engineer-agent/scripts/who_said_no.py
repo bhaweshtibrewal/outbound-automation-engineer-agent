@@ -16,7 +16,7 @@ tool and said-no.csv with the reason for each address. With --prospects it write
 Addresses are shortened on the screen. No network, nothing is sent, no input is changed. Standard library only.
 
 It does not see: a no by phone, in a chat or in a mailbox, a second address with another name and a tool you gave no export of.
-Exit 0 nobody who said no is open elsewhere, 1 LEAK, 2 nothing was checked, 3 no LEAK so far but a status is not known.
+Exit 0 nobody who said no is open elsewhere, 1 LEAK, 2 nothing was checked, 3 no LEAK so far but a status or an address is not known.
 """
 import argparse
 import csv
@@ -38,6 +38,7 @@ SOFT = re.compile(r"\bsoft bounce")
 OPEN_WORD = re.compile(r"^(active|subscribed|contacted|in progress|running|scheduled|queued|pending|new|open|lead|customer|sent|delivered|opened|clicked|completed?|finished|paused|not (yet )?contacted|interested|positive|"
                        r"replied|meeting (booked|completed)|won|lost|out of office|soft bounced?|valid|verified|ok)$")
 REPLIED = re.compile(r"\b(replied|reply|responded|interested|not interested|meeting)\b")
+OURS = re.compile(r"\b(from|sender|owner|sent by|assigned|manager|rep)\b")  # a column with our own people
 TRUE = {"y", "yes", "true", "1", "x", "on", "✓"}
 FALSE = {"", "n", "no", "false", "0", "-", "off", "never", "none", "null", "n/a"}
 
@@ -86,11 +87,11 @@ def table(path):
 
 
 def more_columns(head, body, at):
-    """(columns with another address of the same person, names of columns with addresses nobody can place)"""
-    full = [i for i in range(len(head)) if i != at and any(i < len(r) and EMAIL.fullmatch(norm(r[i])) for r in body)]
-    same = [i for i in full if re.search(r"\bmail\b", head[i].replace("email", "mail")) and re.search(r"\b(personal|private|home|work|business|second\w*|other|alternat\w*|additional|[2-9])\b", head[i])
-            and not re.search(r"\b(from|sender|owner|sent by|assigned|manager|rep)\b", head[i])]
-    return same, [head[i] for i in full if i not in same]
+    """(columns with another address of the same person, columns with addresses nobody can place)"""
+    full = [i for i in range(len(head)) if i != at and any(i < len(r) and "@" in r[i] and EMAIL.search(norm(r[i])) for r in body)]
+    same = [i for i in full if re.search(r"\bmails?\d?\b", head[i].replace("email", "mail")) and re.search(r"\b(personal|private|home|work|business|second\w*|other|alternat\w*|additional|(mail)?[2-9])\b", head[i].replace("email", "mail"))
+            and not OURS.search(head[i])]
+    return same, [i for i in full if i not in same]
 
 
 def judge(name, head, row, no_words, open_words):
@@ -169,7 +170,7 @@ def main(argv=None):
                 raise Refused(f"{a.prospects} has no column {col}")
         listed = [e["value"] for e in read_suppression(a.suppression)] if a.suppression else []
         domains = {e[1:] for e in listed if e.startswith("@")}
-        said, open_in, unread, replied, bounced, looks = {}, {}, [], set(), set(), {}
+        said, open_in, unread, replied, bounced, looks, aside = {}, {}, [], set(), set(), {}, {}
         for e in listed:
             if not e.startswith("@"):
                 said.setdefault(person(e), (e, "your suppression list", ""))
@@ -185,6 +186,9 @@ def main(argv=None):
                     continue
                 kind, why, rep, bou = judge(name, head, r, nos, opens)
                 n[kind] += 1
+                for c in strange if kind != "no" else ():
+                    for m in EMAIL.findall(norm(r[c])) if c < len(r) and not OURS.search(head[c]) else ():
+                        aside.setdefault((person(m), name, head[c]), m)
                 for mail in [mail] + [m for c in same for m in EMAIL.findall(norm(r[c]) if c < len(r) else "")]:
                     key = person(mail)
                     replied |= {key} if rep else set()
@@ -196,8 +200,8 @@ def main(argv=None):
                         if kind == "look":
                             looks.setdefault(f"{name}: {why}", set()).add(key)
             print(f"{name}: {len(rows)} rows, {n['no']} said no or bounced, {n['open'] + n['look']} open")
-            for h in strange:
-                print(f"NOTE  {name}: the addresses in column {seen(h)} were not read. If they belong to the same people, give that column in a file of its own")
+            for c in strange:
+                print(f"NOTE  {name}: the addresses in column {seen(head[c])} were not read. If they belong to the same people, give that column in a file of its own")
         for key, where in open_in.items():
             host = key.rpartition("@")[2]
             if key not in said and host in domains:
@@ -213,6 +217,11 @@ def main(argv=None):
             left = len(keys - set(said))
             if left:
                 print(f"LOOK  {left} with {text}: does that mean no? Say it with --no or --open")
+        apart = [(short(m), name, h) for (k, name, h), m in aside.items() if k in said or k.rpartition("@")[2] in domains]
+        for mail, name, h in apart[:20]:
+            print(f"LOOK  {mail} said no and stands in column {seen(h)} of {name}: is that the same person?")
+        if len(apart) > 20:
+            print(f"LOOK  {len(apart) - 20} more such addresses")
         for u in unread[:5]:
             print(f"NOT READ  {u}: no address or too many cells")
         if len(unread) > 5:
@@ -241,7 +250,7 @@ def main(argv=None):
                             r[head.index(col)] = "y"
                 save(out / "prospects.csv", [h.replace(" ", "_") for h in head], rows)
             print(f"\nWritten to {out}: suppression.csv ({len(set(listed + new))} entries, {len(set(new))} new), said-no.csv and a list for each tool with a LEAK.")
-        return 1 if leaks else 3 if any(k - set(said) for k in looks.values()) or unread else 0
+        return 1 if leaks else 3 if any(k - set(said) for k in looks.values()) or unread or apart else 0
     except (Refused, NothingRead, OSError, csv.Error) as e:
         print(f"who_said_no: {'checked, but the results are not complete in ' + a.out if writing else 'nothing was checked'}: {e}", file=sys.stderr)
         return 2

@@ -2,6 +2,17 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.5.6
+
+**Is there an address with an apostrophe on your suppression list, such as o'brien? Run both scripts again. The list was read as brien, so the wrong person was protected.**
+
+- Fixed: an address with an apostrophe is read whole now, in `send_plan.py` and in `who_said_no.py`. The straight and the curly apostrophe count as one. Before, `send_plan.py` skipped such a prospect as "not an email address".
+- The plan now holds each address in the clean form that was checked: lower case, no invisible characters.
+- Fixed: two addresses in one cell of a second mail column were passed over without a word. Each one counts now.
+- Fixed: a second column named `Email2` was not taken as an address of the same person.
+- Fixed: an address on your suppression list that stands in a column this script cannot place, such as Contact, ended with exit code 0. It comes back as LOOK with exit code 3 now.
+- Fixed: two addresses with only a `|` between them were read as one wrong address.
+
 ## v0.5.5
 
 - Fixed: a saved answer from `.crew/` won over an option that you typed in its short form. Typing the start of an option now counts the same as typing it in full.

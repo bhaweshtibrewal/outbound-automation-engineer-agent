@@ -341,3 +341,18 @@ def test_a_field_that_no_column_has_is_said():
     assert code == 0 and "Hi" not in rows[0]["body"], rows
     assert "{first_name}" in said and "no column" in said and "{company_name}" not in said and "{company}" not in said, said
     assert "no column" not in plan_cli("@nobody.invalid\n")[1]
+
+
+def test_a_very_long_web_address_in_a_mail_column_is_read_in_short_time():
+    import time
+    begin = time.process_time()
+    assert not sp.EMAIL.findall("/a" * 20000)
+    assert time.process_time() - begin < 6
+
+
+def test_the_address_that_was_checked_is_the_address_in_the_plan():
+    for raw in ("o&#39;brien@example.net", "o&apos;brien@example.net", "o’brien@example.net", " O'Brien@example.net​"):
+        rows, skipped = run([dict(pr("a"), email=raw)], config=live_config(), live=True)
+        assert not skipped and rows[0]["to"] == rows[0]["intended_to"] == "o'brien@example.net", (raw, rows, skipped)
+        rows, skipped = run([dict(pr("a"), email=raw)], supp=["o'brien@example.net"], config=live_config(), live=True)
+        assert not rows and skipped[0]["reason"] == "suppressed", raw
