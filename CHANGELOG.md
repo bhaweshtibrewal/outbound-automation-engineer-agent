@@ -2,6 +2,10 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.5.5
+
+- Fixed: a saved answer from `.crew/` won over an option that you typed in its short form. Typing the start of an option now counts the same as typing it in full.
+
 ## v0.5.4
 
 **Run `who_said_no.py` again on your last exports if a tool has a column such as Block list, Opt-in status, Email address status or Bounce reason. People who said no there were counted as open.**
