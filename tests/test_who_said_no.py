@@ -143,3 +143,12 @@ def test_a_status_column_named_after_consent_or_address_is_read():
     for head, word in (("Opt-in status", ""), ("Opt-in status", "yes"), ("Address status", "Invalid"), ("Status", "-")):
         assert check({"b.csv": f"Email,{head}\na at x.example,{word}\n"})[0] in (0, 3), (head, word)
     assert check({"b.csv": "Email,Address status\na at x.example,Invalid\n"})[0] == 0
+
+
+def test_a_second_address_in_the_same_row_counts_too():
+    # found in the sweep of 2 January 2027: only one mail column of a file was read
+    crm = "Name,Email,Personal email,Sent by email,Unsubscribed\nAnn,ann@work.example,ann@home.example,me@us.example,yes\nBob,bob@work.example,bob@home.example,me@us.example,\n"
+    code, out, _ = check({"crm.csv": crm, "news.csv": "Email\nann@home.example\nme@us.example\n"})
+    assert code == 1 and "a***@home.example said no in crm.csv" in out and "u***" not in out and "m***" not in out, out
+    code, out, _ = check({"crm.csv": crm, "news.csv": "Email,Unsubscribed\nbob@home.example,yes\n"})
+    assert code == 1 and "b***@home.example said no in news.csv" in out and "still open in crm.csv" in out, out

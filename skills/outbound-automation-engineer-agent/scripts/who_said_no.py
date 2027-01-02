@@ -85,6 +85,14 @@ def table(path):
     return head, body, at
 
 
+def more_columns(head, body, at):
+    """(columns with another address of the same person, names of columns with addresses nobody can place)"""
+    full = [i for i in range(len(head)) if i != at and any(i < len(r) and EMAIL.fullmatch(norm(r[i])) for r in body)]
+    same = [i for i in full if re.search(r"\bmail\b", head[i].replace("email", "mail")) and re.search(r"\b(personal|private|home|work|business|second\w*|other|alternat\w*|additional|[2-9])\b", head[i])
+            and not re.search(r"\b(from|sender|owner|sent by|assigned|manager|rep)\b", head[i])]
+    return same, [head[i] for i in full if i not in same]
+
+
 def judge(name, head, row, no_words, open_words):
     """('no' | 'open' | 'look', reason, replied, bounced) for one row."""
     if NAMED_NO.search(re.sub(r"[_-]+", " ", pathlib.Path(name).stem)):
@@ -168,6 +176,7 @@ def main(argv=None):
         nos, opens = {words(w) for w in a.no_words}, {words(w) for w in a.open_words}
         for path, name in zip(a.files, names):
             head, rows, at = table(path)
+            same, strange = more_columns(head, rows, at)
             n = dict.fromkeys(("no", "open", "look"), 0)
             for i, r in enumerate(rows, 2):
                 mail = norm(r[at]) if at < len(r) else ""
@@ -176,16 +185,19 @@ def main(argv=None):
                     continue
                 kind, why, rep, bou = judge(name, head, r, nos, opens)
                 n[kind] += 1
-                key = person(mail)
-                replied |= {key} if rep else set()
-                bounced |= {key} if bou else set()
-                if kind == "no":
-                    said.setdefault(key, (mail, name, why))
-                else:
-                    open_in.setdefault(key, {}).setdefault(name, mail)
-                    if kind == "look":
-                        looks.setdefault(f"{name}: {why}", set()).add(key)
+                for mail in [mail] + [m for c in same for m in EMAIL.findall(norm(r[c]) if c < len(r) else "")]:
+                    key = person(mail)
+                    replied |= {key} if rep else set()
+                    bounced |= {key} if bou and mail == norm(r[at]) else set()  # which address bounced is known for the first one only
+                    if kind == "no":
+                        said.setdefault(key, (mail, name, why))
+                    else:
+                        open_in.setdefault(key, {}).setdefault(name, mail)
+                        if kind == "look":
+                            looks.setdefault(f"{name}: {why}", set()).add(key)
             print(f"{name}: {len(rows)} rows, {n['no']} said no or bounced, {n['open'] + n['look']} open")
+            for h in strange:
+                print(f"NOTE  {name}: the addresses in column {seen(h)} were not read. If they belong to the same people, give that column in a file of its own")
         for key, where in open_in.items():
             host = key.rpartition("@")[2]
             if key not in said and host in domains:

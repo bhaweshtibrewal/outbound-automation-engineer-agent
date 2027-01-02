@@ -10,6 +10,7 @@ All notable changes to Outbound Automation Engineer Agent are listed here. Versi
 - Fixed: No or False in a column such as Opt-in status or Marketing consent status was passed over. It is a no now.
 - Fixed: Bounced, Cleaned or Invalid in a column named Email address status was passed over.
 - Fixed: a bounce reason, an unsubscribe reason, a bounce count or the name of a list somebody left was passed over. It comes back as LOOK now and you say what it means.
+- Fixed: only one mail column of a file was read. A no now counts for a second address in the same row too, such as Personal email. Other columns with addresses are named in a note.
 - Fixed: when a template uses a field that no column has, `send_plan.py plan` left the line out of every mail without a word. A note names the field now.
 
 ## v0.5.3
