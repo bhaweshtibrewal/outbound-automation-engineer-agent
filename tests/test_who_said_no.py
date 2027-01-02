@@ -122,3 +122,24 @@ def test_a_refused_run_leaves_no_half_folder():
     assert rc == 2 and res == {} and "apart from the ending" in out, out
     rc, out, res = check({"a.csv": OPEN, "unsubscribed.csv": OPEN}, "--out", "%o", "--prospects", "%a.csv")
     assert rc == 2 and res == {} and "no column replied" in out, out
+
+
+# Mistakes found on 2027-01-02.
+def test_a_no_in_a_reason_a_list_or_a_count_column_is_not_open():
+    for head in ("Block list", "Suppression list", "Do not email list"):
+        rc, out, _ = check({"open.csv": OPEN, "b.csv": f"Email,{head}\na at x.example,yes\n"})
+        assert rc == 1 and "LEAK" in out, (head, out)
+    for head, word in (("Email hard bounce reason", "UNKNOWN_USER"), ("Unsubscribe reason", "too many"), ("Bounce count", "3"), ("Spam complaint count", "1"), ("Unsubscribed lists", "Weekly")):
+        rc, out, _ = check({"b.csv": f"Email,{head}\na at x.example,{word}\n"})
+        assert rc == 3 and "LOOK  1 with" in out, (head, out)
+    for head, word in (("Email hard bounce reason", ""), ("Bounce count", "0"), ("Unsubscribe link", "https://x.example/u/2026"), ("Bounce rate", "3"), ("Soft bounce count", "2")):
+        assert check({"b.csv": f"Email,{head}\na at x.example,{word}\n"})[0] == 0, (head, word)
+
+
+def test_a_status_column_named_after_consent_or_address_is_read():
+    for head, word in (("Opt-in status", "No"), ("Marketing consent status", "false"), ("Email address status", "Bounced"), ("E-mail address state", "Cleaned")):
+        rc, out, _ = check({"open.csv": OPEN, "b.csv": f"Email,{head}\na at x.example,{word}\n"})
+        assert rc == 1 and "LEAK" in out, (head, out)
+    for head, word in (("Opt-in status", ""), ("Opt-in status", "yes"), ("Address status", "Invalid"), ("Status", "-")):
+        assert check({"b.csv": f"Email,{head}\na at x.example,{word}\n"})[0] in (0, 3), (head, word)
+    assert check({"b.csv": "Email,Address status\na at x.example,Invalid\n"})[0] == 0

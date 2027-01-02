@@ -92,14 +92,18 @@ def judge(name, head, row, no_words, open_words):
     look, replied, bounced, no = None, False, False, None
     for h, v in zip(head, row):
         raw, w = v.strip(), words(v)
-        if NO_FLAG.search(h) and not STATUS.search(h) and not re.search(r"\b(rate|count|link|url|reason|soft|list|id)\b", h):
+        h = re.sub(r"\b(e ?)?mail address\b", "mail", h)  # the status of a mail address, not of a street address
+        unclear = re.search(r"\b(count|reason|lists?)\b", h)
+        if NO_FLAG.search(h) and not STATUS.search(h) and not re.search(r"\b(rate|link|url|soft|id)\b", h):
             if w in FALSE or w in ("subscribed", "active"):
                 continue
-            if w in TRUE or re.search(r"\d{4}|\d{1,2}[/.]\d{1,2}", raw) or NO_WORD.search(w):
+            if unclear and not (w in TRUE and "list" in h):  # a count, a reason or the name of a list: something is there, so ask
+                look = look or f"{h} = {seen(raw)}"
+            elif w in TRUE or re.search(r"\d{4}|\d{1,2}[/.]\d{1,2}", raw) or NO_WORD.search(w):
                 no, bounced = no or f"{h} = {seen(raw)}", bounced or "bounce" in h or "clean" in h
             else:
                 look = look or f"{h} = {seen(raw)}"
-        elif YES_FLAG.search(h) and not STATUS.search(h):
+        elif YES_FLAG.search(h) and (not STATUS.search(h) or w in FALSE - {"", "-"}):
             if w in FALSE - {""} or NO_WORD.search(w) or re.search(r"\b(withdrawn|revoked|declined|refused|denied|expired)\b", w):
                 no = no or f"{h} = {seen(raw)}"
             elif w and w not in TRUE and w not in ("subscribed", "granted", "given", "active", "opted in", "double opt in", "opt in") and not re.search(r"\d{4}", raw) and w not in open_words:

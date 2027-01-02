@@ -41,6 +41,7 @@ REQUIRED_TOKENS = ("unsubscribe", "postal_address", "sender_name")
 YES = {"y", "yes", "true", "1"}
 NO = {"", "n", "no", "false", "0", "-"}
 NO_BASIS = NO | {"none", "n/a", "na", "unknown", "?", "tbd"}
+OUR_FIELDS = ("sender_name", "sender_address", "company", "postal_address", "unsubscribe")  # from the config
 STATE = ("prospect_id", "email", "lawful_basis", "owner", "tz_offset", "step", "last_sent", "replied", "bounced")
 EMAIL = re.compile(r"[^@\s<>,;:\"'()\[\]]+@[\w-]+(?:\.[\w-]+)+")
 DOMAIN = re.compile(r"(?:\*?@|\*\.)?([\w-]+(?:\.[\w-]+)+)")
@@ -304,7 +305,7 @@ def assemble(template, prospect, sender, config):
     fields = dict(prospect)
     fields.update(sender_name=sender["name"], sender_address=sender["address"], company=config["company"],
                   postal_address=config["postal_address"], unsubscribe=config["unsubscribe"])
-    ours = ("sender_name", "sender_address", "company", "postal_address", "unsubscribe")
+    ours = OUR_FIELDS
 
     def one_line(names):  # a line break in a name could become a header such as Bcc in the sending tool
         for n in names:
@@ -553,7 +554,8 @@ def main(argv=None):
             guard_out(out / name, a.prospects, a.suppression)
         prospects = read_csv(a.prospects, ("email", "lawful_basis", "step", "last_sent", "replied", "bounced"))
         supp = read_suppression(a.suppression)
-        rows, skipped = plan(load(a.config), load(a.templates), prospects, supp, now, a.live)
+        templates = load(a.templates)
+        rows, skipped = plan(load(a.config), templates, prospects, supp, now, a.live)
         out.mkdir(parents=True, exist_ok=True)
         write_csv(out / "plan.csv", rows, ["prospect_id", "sender", "from", "step", "mode", "to", "intended_to",
                                            "subject", "body"])
@@ -561,6 +563,9 @@ def main(argv=None):
         print("planned %d (%s mode), skipped %d. Nothing was sent." % (
             len(rows), rows[0]["mode"] if rows else ("live" if a.live else "test"), len(skipped)))
         print("checked %d prospects against %d suppression entries" % (len(prospects), len(supp)), file=sys.stderr)
+        used = {n for t in templates.values() for n in TOKEN.findall(" ".join([t.get("subject", ""), *t.get("lines", [])]))}
+        for name in sorted(used - set(OUR_FIELDS) - set(prospects[0])):
+            print("note: no column of the prospects is named %s, so each line with {%s} was left out or the row was skipped" % (name, name), file=sys.stderr)
         return 0
     except Refused as exc:
         print("refused: %s" % exc, file=sys.stderr)

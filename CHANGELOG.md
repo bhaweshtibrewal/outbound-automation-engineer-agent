@@ -2,6 +2,16 @@
 
 All notable changes to Outbound Automation Engineer Agent are listed here. Versions follow semantic versioning.
 
+## v0.5.4
+
+**Run `who_said_no.py` again on your last exports if a tool has a column such as Block list, Opt-in status, Email address status or Bounce reason. People who said no there were counted as open.**
+
+- Fixed: yes in a column named Block list, Suppression list or Do not email list was read as open. It is a no now.
+- Fixed: No or False in a column such as Opt-in status or Marketing consent status was passed over. It is a no now.
+- Fixed: Bounced, Cleaned or Invalid in a column named Email address status was passed over.
+- Fixed: a bounce reason, an unsubscribe reason, a bounce count or the name of a list somebody left was passed over. It comes back as LOOK now and you say what it means.
+- Fixed: when a template uses a field that no column has, `send_plan.py plan` left the line out of every mail without a word. A note names the field now.
+
 ## v0.5.3
 
 - The public text no longer names specific AI tools: it says any AI assistant or agent.

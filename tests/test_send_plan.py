@@ -331,3 +331,13 @@ def test_a_line_break_in_a_name_is_skipped_and_a_formula_gets_a_quote():
     code, said, tmp = cli(["dedupe", "--prospects", "=p", "--out", "=o"], p=sheet(pr("a", first_name="=HYPERLINK(1)"), pr("b", tz_offset="-05:00", first_name="-")))
     text = (tmp / "o").read_text()
     assert code == 0 and "'=HYPERLINK(1)" in text and "'-" not in text and "'+" not in text and "-05:00" in text, text
+
+
+# Mistake found on 2027-01-02: a column called First_Name took the greeting out of every mail and nothing said so.
+def test_a_field_that_no_column_has_is_said():
+    row = pr("a")
+    row["First_Name"] = row.pop("first_name")
+    code, said, rows = plan_cli("@nobody.invalid\n", sheet(row))
+    assert code == 0 and "Hi" not in rows[0]["body"], rows
+    assert "{first_name}" in said and "no column" in said and "{company_name}" not in said and "{company}" not in said, said
+    assert "no column" not in plan_cli("@nobody.invalid\n")[1]
